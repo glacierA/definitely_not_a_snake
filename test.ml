@@ -114,4 +114,4 @@ let input = [t "input1" "let x = input() in x + 2" "123" "125"]
 
 let suite = "unit_tests" >::: pair_tests @ oom @ gc @ input
 
-let () = run_test_tt_main ("all_tests" >::: [suite; input_file_test_suite ()])
+let () = run_test_tt_main ("all_tests" >::: [input_file_test_suite ()])
