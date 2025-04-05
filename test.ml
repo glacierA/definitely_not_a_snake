@@ -39,7 +39,7 @@ let tgcerr name heap_size program input expected =
 ;;
 
 let tanf name program expected =
-  name >:: fun _ -> assert_equal expected (anf (tag program)) ~printer:string_of_aprogram
+  name >:: fun _ -> assert_equal expected (Anf.anf (tag program)) ~printer:string_of_aprogram
 ;;
 
 let tparse name program expected =
@@ -62,7 +62,7 @@ let teq name actual expected = name >:: fun _ -> assert_equal expected actual ~p
 
 let builtins_size =
   4 (* arity + 0 vars + codeptr + padding *)
-  * 1 (* TODO FIXME (List.length Compile.native_fun_bindings) *)
+  * 3 (* TODO FIXME (List.length Compile.native_fun_bindings) *)
 ;;
 
 let pair_tests =
@@ -71,19 +71,22 @@ let pair_tests =
       \            begin\n\
       \              t[0] := 7;\n\
       \              t\n\
-      \            end" "" "(7, (5, 6))";
+      \            end"
+      "" "(7, (5, 6))";
     t "tup2"
       "let t = (4, (5, nil)) in\n\
       \            begin\n\
       \              t[1] := nil;\n\
       \              t\n\
-      \            end" "" "(4, nil)";
+      \            end"
+      "" "(4, nil)";
     t "tup3"
       "let t = (4, (5, nil)) in\n\
       \            begin\n\
       \              t[1] := t;\n\
       \              t\n\
-      \            end" "" "(4, <cyclic tuple 1>)";
+      \            end"
+      "" "(4, <cyclic tuple 1>)";
     t "tup4" "let t = (4, 6) in\n            (t, t)" "" "((4, 6), (4, 6))" ]
 ;;
 
@@ -103,7 +106,8 @@ let gc =
       \         f();\n\
       \         f();\n\
       \         f()\n\
-      \       end" "" "(1, 2)" ]
+      \       end"
+      "" "(1, 2)" ]
 ;;
 
 let input = [t "input1" "let x = input() in x + 2" "123" "125"]

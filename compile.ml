@@ -1,837 +1,843 @@
 open Printf
-open Pretty
 open Phases
 open Exprs
 open Assembly
 open Errors
+open Utils
+open Constants
 open Graph
 module StringSet = Set.Make (String)
 
 type 'a name_envt = (string * 'a) list
 
-type 'a tag_envt = (tag * 'a) list
-
-let print_env env how =
-  debug_printf "Env is\n";
-  List.iter (fun (id, bind) -> debug_printf "  %s -> %s\n" id (how bind)) env
+let print_env_names env =
+  print_endline "2evawefvawerfvawefawefvasdfvasdfvasdfvsa";
+  List.iter print_endline (List.map fst env)
 ;;
 
-let const_true = HexConst 0xFFFFFFFFFFFFFFFFL
+let get_env_names env = List.fold_left ( ^ ) "" (List.map string_of_int (List.map fst env))
 
-let const_false = HexConst 0x7FFFFFFFFFFFFFFFL
+(* You might also find
+     type 'a name_envt = 'a StringMap.t
+   to be useful instead of a simple list of pairs. *)
 
-let bool_mask = HexConst 0x8000000000000000L
-
-let bool_tag = 0x0000000000000007L
-
-let bool_tag_mask = 0x0000000000000007L
-
-let num_tag = 0x0000000000000000L
-
-let num_tag_mask = 0x0000000000000001L
-
-let closure_tag = 0x0000000000000005L
-
-let closure_tag_mask = 0x0000000000000007L
-
-let tuple_tag = 0x0000000000000001L
-
-let tuple_tag_mask = 0x0000000000000007L
-
-let const_nil = HexConst tuple_tag
-
-let err_COMP_NOT_NUM = 1L
-
-let err_ARITH_NOT_NUM = 2L
-
-let err_LOGIC_NOT_BOOL = 3L
-
-let err_IF_NOT_BOOL = 4L
-
-let err_OVERFLOW = 5L
-
-let err_GET_NOT_TUPLE = 6L
-
-let err_GET_LOW_INDEX = 7L
-
-let err_GET_HIGH_INDEX = 8L
-
-let err_NIL_DEREF = 9L
-
-let err_OUT_OF_MEMORY = 10L
-
-let err_SET_NOT_TUPLE = 11L
-
-let err_SET_LOW_INDEX = 12L
-
-let err_SET_HIGH_INDEX = 13L
-
-let err_CALL_NOT_CLOSURE = 14L
-
-let err_CALL_ARITY_ERR = 15L
-
-let dummy_span = (Lexing.dummy_pos, Lexing.dummy_pos)
-
-let first_six_args_registers = [RDI; RSI; RDX; RCX; R8; R9]
-
-let caller_saved_regs : arg list = [Reg RDI; Reg RSI; Reg RDX; Reg RCX; Reg R8; Reg R9; Reg R10]
-
-let callee_saved_regs : arg list = [Reg R12; Reg R14; Reg RBX]
-
-let heap_reg = R15
-
-let scratch_reg = R11
-
-(* you can add any functions or data defined by the runtime here for future use *)
-let initial_val_env = []
-
-let prim_bindings = []
-
-let native_fun_bindings = []
-
-let initial_fun_env = prim_bindings @ native_fun_bindings
-
-(* You may find some of these helpers useful *)
-
-let rec find ls x =
-  match ls with
-  | [] -> raise (InternalCompilerError (sprintf "Name %s not found" x))
-  | (y, v) :: rest ->
-      if y = x then
-        v
-      else
-        find rest x
-;;
-
-let count_vars e =
+(** Returns the stack-index (in words) of the deepest stack index used for any
+   of the variables in this expression *)
+let rec deepest_stack e (env : arg name_envt tag_envt) (current_env : tag) =
   let rec helpA e =
     match e with
-    | ASeq (e1, e2, _) -> max (helpC e1) (helpA e2)
-    | ALet (_, bind, body, _) -> 1 + max (helpC bind) (helpA body)
+    | ALet (name, bind, body, _) ->
+        List.fold_left max 0 [name_to_offset name; helpC bind; helpA body]
     | ALetRec (binds, body, _) ->
-        List.length binds
-        + List.fold_left max (helpA body) (List.map (fun (_, rhs) -> helpC rhs) binds)
+        List.fold_left max (helpA body) (List.map (fun (name, _) -> name_to_offset name) binds)
+    | ASeq (first, rest, _) -> max (helpC first) (helpA rest)
     | ACExpr e -> helpC e
   and helpC e =
     match e with
-    | CIf (_, t, f, _) -> max (helpA t) (helpA f)
-    | _ -> 0
+    | CIf (c, t, f, _) -> List.fold_left max 0 [helpI c; helpA t; helpA f]
+    | CPrim1 (_, i, _) -> helpI i
+    | CPrim2 (_, i1, i2, _) -> max (helpI i1) (helpI i2)
+    | CShortCircuit (_, left, right, _) -> max (helpI left) (helpA right)
+    | CApp (func, args, _, _) -> max (helpI func) (List.fold_left max 0 (List.map helpI args))
+    | CTuple (vals, _) -> List.fold_left max 0 (List.map helpI vals)
+    | CGetItem (t, _, _) -> helpI t
+    | CSetItem (t, _, v, _) -> max (helpI t) (helpI v)
+    | CLambda (_, body, tag) ->
+        deepest_stack body env tag
+        (* let new_env = List.mapi (fun i a -> (a, RegOffset (i + 3, RBP))) args @ env in *)
+        (* deepest_stack body new_env tag *)
+    | CImmExpr i -> helpI i
+  and helpI i =
+    match i with
+    | ImmNil _ -> 0
+    | ImmNum _ -> 0
+    | ImmBool _ -> 0
+    | ImmId (name, _) -> name_to_offset name
+  and name_to_offset name =
+    if List.mem name built_in_helpers then
+      0
+    else
+      let env = List.assoc current_env env in
+      match
+        try find env name with _ -> failwith (print_env_names env; sprintf "ERR 1: %s" name)
+      with
+      | RegOffset (words, RBP) -> words * -1 (* negative because stack direction *)
+      | _ -> 0
   in
-  helpA e
+  max (helpA e) 0 (* if only parameters are used, helpA might return a negative value *)
 ;;
 
-let rec replicate x i =
-  if i = 0 then
+(* IMPLEMENT EVERYTHING BELOW *)
+(* returns unbound variable names in alphabet-sorted order *)
+let free_vars (e : 'a aexpr) : string list =
+  let rec helpA (name_env : unit name_envt) e : string list =
+    match e with
+    | ASeq (cexpr, aexpr, _) -> helpC name_env cexpr @ helpA name_env aexpr
+    | ALet (name, value, body, _) -> helpC name_env value @ helpA ((name, ()) :: name_env) body
+    | ALetRec (bindings, body, _) ->
+        let fun_names, exprs = List.split bindings in
+        let env_mappings = List.map (fun name -> (name, ())) fun_names in
+        let binding_free_vars = List.map (helpC (env_mappings @ name_env)) exprs in
+        List.concat binding_free_vars @ helpA (env_mappings @ name_env) body
+    | ACExpr cexpr -> helpC name_env cexpr
+  and helpC name_env e : string list =
+    let helpI = helpI name_env in
+    match e with
+    | CIf (c, t, f, _) -> helpI c @ helpA name_env t @ helpA name_env f
+    | CPrim1 (_, i, _) -> helpI i
+    | CPrim2 (_, i1, i2, _) -> helpI i1 @ helpI i2
+    | CShortCircuit (_, left, right, _) -> helpI left @ helpA name_env right
+    | CApp (func, args, _, _) -> helpI func @ List.concat (List.map helpI args)
+    | CTuple (vals, _) -> List.concat (List.map helpI vals)
+    | CGetItem (t, idx, _) -> helpI t @ helpI idx
+    | CSetItem (t, idx, v, _) -> helpI t @ helpI idx @ helpI v
+    | CLambda (args, body, _) ->
+        let env_mappings = List.map (fun name -> (name, ())) args in
+        let new_env = env_mappings @ name_env in
+        helpA new_env body
+    | CImmExpr i -> helpI i
+  and helpI name_env i : string list =
+    match i with
+    | ImmId (id, _) ->
+        if List.mem_assoc id name_env || List.mem id built_in_helpers then
+          []
+        else
+          [id]
+    | _ -> []
+  in
+  List.sort_uniq compare (helpA [] e)
+;;
+
+(* The aprogram cannot be retagged after this. *)
+let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
+  let tag_ref next_ref =
+    next_ref := !next_ref + 1;
+    !next_ref
+  in
+  let merge_envs (envs : arg name_envt tag_envt) : arg name_envt tag_envt =
+    let tags = List.map fst envs in
+    let uniq_tags = List.sort_uniq compare tags in
+    let has_tag tag (env_tag, _) = tag = env_tag in
+    let get_env_for_tag tag =
+      let tag_envs = List.filter (has_tag tag) envs in
+      let envs = List.map snd tag_envs in
+      let env = List.flatten envs in
+      (tag, env)
+    in
+    let envs_for_tags : arg name_envt tag_envt = List.map get_env_for_tag uniq_tags in
+    envs_for_tags
+  in
+  let rec stack_allocation_lambda ?name (args : string list) (body : tag aexpr) (lambda_tag : tag) =
+    let new_next = ref 0 in
+    let args, args_offset =
+      if Option.is_some name then
+        (Option.get name :: args, 2)
+      else
+        (args, 3)
+    in
+    let create_bind_for_name name = (name, RegOffset (-tag_ref new_next, RBP)) in
+    let free_vars = free_vars body in
+    let arg_binds = List.mapi (fun idx arg -> (arg, RegOffset (args_offset + idx, RBP))) args in
+    let free_vars_binds = List.map create_bind_for_name free_vars in
+    let arg_env : arg name_envt tag_envt = [(lambda_tag, arg_binds)] in
+    let free_var_env : arg name_envt tag_envt = [(lambda_tag, free_vars_binds)] in
+    let body_env = stack_allocation_aexpr body new_next lambda_tag in
+    arg_env @ free_var_env @ body_env
+  and stack_allocation_cexpr (ce : tag cexpr) (next : int ref) (current_env : tag) :
+      arg name_envt tag_envt =
+    match ce with
+    | CIf (_, thn, els, _) ->
+        stack_allocation_aexpr thn next current_env @ stack_allocation_aexpr els next current_env
+    | CShortCircuit (_, _, right, _) -> stack_allocation_aexpr right next current_env
+    | CLambda (args, body, new_env_tag) -> stack_allocation_lambda args body new_env_tag
+    | _ -> []
+  and stack_allocation_aexpr (e : tag aexpr) (next : int ref) (current_env : tag) :
+      arg name_envt tag_envt =
+    match e with
+    | ACExpr cexpr -> stack_allocation_cexpr cexpr next current_env
+    | ASeq (fst, snd, _) ->
+        stack_allocation_cexpr fst next current_env @ stack_allocation_aexpr snd next current_env
+    | ALet (name, binding, body, _) ->
+        let binding_allocations = stack_allocation_cexpr binding next current_env in
+        let name_allocation = [(current_env, [(name, RegOffset (-tag_ref next, RBP))])] in
+        let body_allocations = stack_allocation_aexpr body next current_env in
+        binding_allocations @ name_allocation @ body_allocations
+    | ALetRec (bindings, body, _) ->
+        let allocate_binding (name, func) =
+          match func with
+          | CLambda (args, body, new_env_tag) ->
+              let name_allocation = [(current_env, [(name, RegOffset (-tag_ref next, RBP))])] in
+              let func_allocations = stack_allocation_lambda ~name args body new_env_tag in
+              name_allocation @ func_allocations
+          | _ -> raise (InternalCompilerError "All let rec bindings should be lambdas")
+        in
+        let bindings_allocations = List.concat (List.map allocate_binding bindings) in
+        let body_allocations = stack_allocation_aexpr body next current_env in
+        bindings_allocations @ body_allocations
+  in
+  let (AProgram (body, tag)) = prog in
+  let next = ref 0 in
+  let unorganized_envs = stack_allocation_aexpr body next tag in
+  let unorganized_envs = unorganized_envs @ [(tag, [])] in
+  let organized_envs = merge_envs unorganized_envs in
+  (prog, organized_envs)
+;;
+
+let add_args_to_env (args : string list) (env : arg name_envt) : arg name_envt =
+  let rec add_args_to_env args offset env =
+    match args with
+    | [] -> env
+    | first :: rest -> add_args_to_env rest (offset + 1) ((first, RegOffset (offset, RBP)) :: env)
+  in
+  add_args_to_env args 3 env
+;;
+
+(* let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt =
+  let next = ref 0 in
+  let tag () =
+    next := !next + 1;
+    !next
+  in
+  let rec stack_allocation_cexpr (ce : tag cexpr) : arg name_envt =
+    match ce with
+    | CIf (_, thn, els, _) -> stack_allocation_aexpr thn @ stack_allocation_aexpr els
+    | CShortCircuit (_, _, right, _) -> stack_allocation_aexpr right
+    | CLambda (_, body, _) -> stack_allocation_aexpr body
+    | _ -> []
+  and stack_allocation_aexpr (e : tag aexpr) : arg name_envt =
+    match e with
+    | ASeq (fst, snd, _) -> stack_allocation_cexpr fst @ stack_allocation_aexpr snd
+    | ALet (name, binding, body, _) ->
+        stack_allocation_aexpr (ACExpr binding)
+        @ ((name, RegOffset (-tag (), RBP)) :: stack_allocation_aexpr body)
+    | ACExpr cexpr -> stack_allocation_cexpr cexpr
+    | ALetRec (bindings, body, _) ->
+        let exprs_allocations =
+          List.map
+            (fun (name, cexpr) ->
+              let offset = -tag () in
+              stack_allocation_aexpr (ACExpr cexpr) @ [(name, RegOffset (offset, RBP))] )
+            bindings
+        in
+        List.concat exprs_allocations @ stack_allocation_aexpr body
+  in
+  let (AProgram (body, _)) = prog in
+  (prog, stack_allocation_aexpr body)
+;; *)
+
+let get_first_n_elements list n =
+  let rec get_first_n_elements list acc n =
+    match (n, list) with
+    | 0, _ -> (acc, list)
+    | _, first :: rest -> get_first_n_elements rest (acc @ [first]) (n - 1)
+    | _, [] -> (acc, [])
+  in
+  get_first_n_elements list [] n
+;;
+
+let add_args_to_env (args : string list) (env : arg name_envt) : arg name_envt =
+  let rec add_args_to_env args offset env =
+    match args with
+    | [] -> env
+    | first :: rest -> add_args_to_env rest (offset + 1) ((first, RegOffset (offset, RBP)) :: env)
+  in
+  add_args_to_env args 3 env
+;;
+
+(** Possible weird stack lookup cases: Free variable has deepest stack address, so we generate extra stack space. *)
+let stack_setup_pushes (anfed : tag aexpr) (env : arg name_envt tag_envt) (current_env : tag) :
+    instruction list =
+  let num_vars = deepest_stack anfed env current_env in
+  let num_vars =
+    if num_vars mod 2 == 1 then
+      num_vars
+    else
+      num_vars + 1
+  in
+  [IPush (Reg RBP); IMov (Reg RBP, Reg RSP)] @ replicate (IPush (Const 0L)) num_vars
+;;
+
+(* let free_var_env (free_vars : string list) (anfed : tag aexpr) (env : arg name_envt) : arg name_envt
+    =
+  let num_vars = deepest_stack anfed env in
+  let free_var_env =
+    List.mapi (fun idx name -> (name, RegOffset (-(idx + 1 + num_vars), RBP))) free_vars
+  in
+  free_var_env @ env
+;; *)
+
+(** This function generates the code for moving free variables from the function tuple, which is the first argument, to the stack *)
+let move_free_vars (free_vars : string list) (env : arg name_envt) : instruction list =
+  if List.length free_vars == 0 then
     []
   else
-    x :: replicate x (i - 1)
-;;
-
-let rec find_decl (ds : 'a decl list) (name : string) : 'a decl option =
-  match ds with
-  | [] -> None
-  | (DFun (fname, _, _, _) as d) :: ds_rest ->
-      if name = fname then
-        Some d
-      else
-        find_decl ds_rest name
-;;
-
-let rec find_one (l : 'a list) (elt : 'a) : bool =
-  match l with
-  | [] -> false
-  | x :: xs -> elt = x || find_one xs elt
-;;
-
-let rec find_dup (l : 'a list) : 'a option =
-  match l with
-  | [] | [_] -> None
-  | x :: xs ->
-      if find_one xs x then
-        Some x
-      else
-        find_dup xs
-;;
-
-let rec find_opt (env : 'a name_envt) (elt : string) : 'a option =
-  match env with
-  | [] -> None
-  | (x, v) :: rst ->
-      if x = elt then
-        Some v
-      else
-        find_opt rst elt
-;;
-
-(* Prepends a list-like env onto an name_envt *)
-let merge_envs list_env1 list_env2 = list_env1 @ list_env2
-
-(* Combines two name_envts into one, preferring the first one *)
-let prepend env1 env2 =
-  let rec help env1 env2 =
-    match env1 with
-    | [] -> env2
-    | ((k, _) as fst) :: rst ->
-        let rst_prepend = help rst env2 in
-        if List.mem_assoc k env2 then
-          rst_prepend
-        else
-          fst :: rst_prepend
-  in
-  help env1 env2
-;;
-
-let env_keys e = List.map fst e
-
-(* Scope_info stores the location where something was defined,
-   and if it was a function declaration, then its type arity and argument arity *)
-type scope_info = sourcespan * int option * int option
-
-let is_well_formed (p : sourcespan program) : sourcespan program fallible =
-  let rec wf_E e (env : scope_info name_envt) =
-    debug_printf "In wf_E: %s\n" (ExtString.String.join ", " (env_keys env));
-    match e with
-    | ESeq (e1, e2, _) -> wf_E e1 env @ wf_E e2 env
-    | ETuple (es, _) -> List.concat (List.map (fun e -> wf_E e env) es)
-    | EGetItem (e, idx, _) -> wf_E e env @ wf_E idx env
-    | ESetItem (e, idx, newval, _) -> wf_E e env @ wf_E idx env @ wf_E newval env
-    | ENil _ -> []
-    | EBool _ -> []
-    | ENumber (n, loc) ->
-        if n > Int64.div Int64.max_int 2L || n < Int64.div Int64.min_int 2L then
-          [Overflow (n, loc)]
-        else
-          []
-    | EId (x, loc) ->
-        if find_one (List.map fst env) x then
-          []
-        else
-          [UnboundId (x, loc)]
-    | EPrim1 (_, e, _) -> wf_E e env
-    | EPrim2 (_, l, r, _) -> wf_E l env @ wf_E r env
-    | EIf (c, t, f, _) -> wf_E c env @ wf_E t env @ wf_E f env
-    | ELet (bindings, body, _) ->
-        let rec find_locs x (binds : 'a bind list) : 'a list =
-          match binds with
-          | [] -> []
-          | BBlank _ :: rest -> find_locs x rest
-          | BName (y, _, loc) :: rest ->
-              if x = y then
-                loc :: find_locs x rest
-              else
-                find_locs x rest
-          | BTuple (binds, _) :: rest -> find_locs x binds @ find_locs x rest
-        in
-        let rec find_dupes (binds : 'a bind list) : exn list =
-          match binds with
-          | [] -> []
-          | BBlank _ :: rest -> find_dupes rest
-          | BName (x, _, def) :: rest ->
-              List.map (fun use -> DuplicateId (x, use, def)) (find_locs x rest) @ find_dupes rest
-          | BTuple (binds, _) :: rest -> find_dupes (binds @ rest)
-        in
-        let dupeIds = find_dupes (List.map (fun (b, _, _) -> b) bindings) in
-        let rec process_binds (rem_binds : 'a bind list) (env : scope_info name_envt) =
-          match rem_binds with
-          | [] -> (env, [])
-          | BBlank _ :: rest -> process_binds rest env
-          | BTuple (binds, _) :: rest -> process_binds (binds @ rest) env
-          | BName (x, allow_shadow, xloc) :: rest ->
-              let shadow =
-                if allow_shadow then
-                  []
-                else
-                  match find_opt env x with
-                  | None -> []
-                  | Some (existing, _, _) -> [ShadowId (x, xloc, existing)]
-              in
-              let new_env = (x, (xloc, None, None)) :: env in
-              let newer_env, errs = process_binds rest new_env in
-              (newer_env, shadow @ errs)
-        in
-        let rec process_bindings bindings (env : scope_info name_envt) =
-          match bindings with
-          | [] -> (env, [])
-          | (b, e, _) :: rest ->
-              let errs_e = wf_E e env in
-              let env', errs = process_binds [b] env in
-              let env'', errs' = process_bindings rest env' in
-              (env'', errs @ errs_e @ errs')
-        in
-        let env2, errs = process_bindings bindings env in
-        dupeIds @ errs @ wf_E body env2
-    | EApp (func, args, native, loc) ->
-        let rec_errors = List.concat (List.map (fun e -> wf_E e env) (func :: args)) in
-        ( match func with
-        | EId (funname, _) -> (
-          match find_opt env funname with
-          | Some (_, _, Some arg_arity) ->
-              let actual = List.length args in
-              if actual != arg_arity then
-                [Arity (arg_arity, actual, loc)]
-              else
-                []
-          | _ -> [] )
-        | _ -> [] )
-        @ rec_errors
-    | ELetRec (binds, body, _) ->
-        let nonfuns =
-          List.find_all
-            (fun b ->
-              match b with
-              | BName _, ELambda _, _ -> false
-              | _ -> true )
-            binds
-        in
-        let nonfun_errs = List.map (fun (b, _, where) -> LetRecNonFunction (b, where)) nonfuns in
-        let rec find_locs x (binds : 'a bind list) : 'a list =
-          match binds with
-          | [] -> []
-          | BBlank _ :: rest -> find_locs x rest
-          | BName (y, _, loc) :: rest ->
-              if x = y then
-                loc :: find_locs x rest
-              else
-                find_locs x rest
-          | BTuple (binds, _) :: rest -> find_locs x binds @ find_locs x rest
-        in
-        let rec find_dupes (binds : 'a bind list) : exn list =
-          match binds with
-          | [] -> []
-          | BBlank _ :: rest -> find_dupes rest
-          | BName (x, _, def) :: rest ->
-              List.map (fun use -> DuplicateId (x, use, def)) (find_locs x rest)
-          | BTuple (binds, _) :: rest -> find_dupes (binds @ rest)
-        in
-        let dupeIds = find_dupes (List.map (fun (b, _, _) -> b) binds) in
-        let rec process_binds (rem_binds : sourcespan bind list) (env : scope_info name_envt) =
-          match rem_binds with
-          | [] -> (env, [])
-          | BBlank _ :: rest -> process_binds rest env
-          | BTuple (binds, _) :: rest -> process_binds (binds @ rest) env
-          | BName (x, allow_shadow, xloc) :: rest ->
-              let shadow =
-                if allow_shadow then
-                  []
-                else
-                  match find_opt env x with
-                  | None -> []
-                  | Some (existing, _, _) ->
-                      if xloc = existing then
-                        []
-                      else
-                        [ShadowId (x, xloc, existing)]
-              in
-              let new_env = (x, (xloc, None, None)) :: env in
-              let newer_env, errs = process_binds rest new_env in
-              (newer_env, shadow @ errs)
-        in
-        let env, bind_errs = process_binds (List.map (fun (b, _, _) -> b) binds) env in
-        let rec process_bindings bindings env =
-          match bindings with
-          | [] -> (env, [])
-          | (b, e, _) :: rest ->
-              let env, errs = process_binds [b] env in
-              let errs_e = wf_E e env in
-              let env', errs' = process_bindings rest env in
-              (env', errs @ errs_e @ errs')
-        in
-        let new_env, binding_errs = process_bindings binds env in
-        let rhs_problems = List.map (fun (_, rhs, _) -> wf_E rhs new_env) binds in
-        let body_problems = wf_E body new_env in
-        nonfun_errs @ dupeIds @ bind_errs @ binding_errs @ List.flatten rhs_problems @ body_problems
-    | ELambda (binds, body, _) ->
-        let rec dupe x args =
-          match args with
-          | [] -> None
-          | BName (y, _, loc) :: _ when x = y -> Some loc
-          | BTuple (binds, _) :: rest -> dupe x (binds @ rest)
-          | _ :: rest -> dupe x rest
-        in
-        let rec process_args rem_args =
-          match rem_args with
-          | [] -> []
-          | BBlank _ :: rest -> process_args rest
-          | BName (x, _, loc) :: rest ->
-              ( match dupe x rest with
-              | None -> []
-              | Some where -> [DuplicateId (x, where, loc)] )
-              @ process_args rest
-          | BTuple (binds, _) :: rest -> process_args (binds @ rest)
-        in
-        let rec flatten_bind (bind : sourcespan bind) : (string * scope_info) list =
-          match bind with
-          | BBlank _ -> []
-          | BName (x, _, xloc) -> [(x, (xloc, None, None))]
-          | BTuple (args, _) -> List.concat (List.map flatten_bind args)
-        in
-        process_args binds @ wf_E body (merge_envs (List.concat (List.map flatten_bind binds)) env)
-  and wf_D d (env : scope_info name_envt) =
-    match d with
-    | DFun (_, args, body, _) ->
-        let rec dupe x args =
-          match args with
-          | [] -> None
-          | BName (y, _, loc) :: _ when x = y -> Some loc
-          | BTuple (binds, _) :: rest -> dupe x (binds @ rest)
-          | _ :: rest -> dupe x rest
-        in
-        let rec process_args rem_args =
-          match rem_args with
-          | [] -> []
-          | BBlank _ :: rest -> process_args rest
-          | BName (x, _, loc) :: rest ->
-              ( match dupe x rest with
-              | None -> []
-              | Some where -> [DuplicateId (x, where, loc)] )
-              @ process_args rest
-          | BTuple (binds, _) :: rest -> process_args (binds @ rest)
-        in
-        let rec arg_env args (env : scope_info name_envt) =
-          match args with
-          | [] -> env
-          | BBlank _ :: rest -> arg_env rest env
-          | BName (name, _, loc) :: rest -> (name, (loc, None, None)) :: arg_env rest env
-          | BTuple (binds, _) :: rest -> arg_env (binds @ rest) env
-        in
-        process_args args @ wf_E body (arg_env args env)
-  and wf_G (g : sourcespan decl list) (env : scope_info name_envt) =
-    let add_funbind (env : scope_info name_envt) d =
-      match d with
-      | DFun (name, args, _, loc) ->
-          (name, (loc, Some (List.length args), Some (List.length args))) :: env
+    let fun_tuple_location = first_function_arg in
+    let free_var_moves =
+      List.mapi
+        (fun idx var ->
+          [IMov (Reg scratch_reg, RegOffset (idx, RAX)); IMov (List.assoc var env, Reg scratch_reg)] )
+        free_vars
     in
-    let env = List.fold_left add_funbind env g in
-    let errs = List.concat (List.map (fun d -> wf_D d env) g) in
-    (errs, env)
-  in
-  match p with
-  | Program (decls, body, _) -> (
-      let initial_env = initial_val_env in
-      let initial_env =
-        List.fold_left
-          (fun env (name, (_, arg_count)) ->
-            (name, (dummy_span, Some arg_count, Some arg_count)) :: env )
-          initial_fun_env initial_env
-      in
-      let rec find name (decls : 'a decl list) =
-        match decls with
-        | [] -> None
-        | DFun (n, _, _, loc) :: _ when n = name -> Some loc
-        | _ :: rest -> find name rest
-      in
-      let rec dupe_funbinds decls =
-        match decls with
-        | [] -> []
-        | DFun (name, _, _, loc) :: rest ->
-            ( match find name rest with
-            | None -> []
-            | Some where -> [DuplicateFun (name, where, loc)] )
-            @ dupe_funbinds rest
-      in
-      let all_decls = List.flatten decls in
-      let help_G (env, exns) g =
-        let g_exns, funbinds = wf_G g env in
-        (List.fold_left (fun xs x -> x :: xs) env funbinds, exns @ g_exns)
-      in
-      let env, exns = List.fold_left help_G (initial_env, dupe_funbinds all_decls) decls in
-      debug_printf "In wf_P: %s\n" (ExtString.String.join ", " (env_keys env));
-      let exns = exns @ wf_E body env in
-      match exns with
-      | [] -> Ok p
-      | _ -> Error exns )
+    [ IMov (Reg RAX, fun_tuple_location);
+      ISub (Reg RAX, Const closure_tag);
+      IAdd (Reg RAX, Const (Int64.of_int (word_size * 3))) ]
+    @ List.concat free_var_moves
+    @ [ILineComment "done copying free-vars"]
 ;;
 
-(* ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-   ;;;;;; DESUGARING ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-   ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; *)
+let qword_const int_value = Sized (QWORD_PTR, Const (Int64.of_int int_value))
 
-let desugar (p : sourcespan program) : sourcespan program =
-  let gensym =
-    let next = ref 0 in
-    fun name ->
-      next := !next + 1;
-      sprintf "%s_%d" name !next
-  in
-  let rec helpP (p : sourcespan program) =
-    match p with
-    | Program (decls, body, tag) ->
-        (* This particular desugaring will convert declgroups into ELetRecs *)
-        let merge_sourcespans ((s1, _) : sourcespan) ((_, s2) : sourcespan) : sourcespan =
-          (s1, s2)
-        in
-        let wrap_G g body =
-          match g with
-          | [] -> body
-          | f :: r ->
-              let span = List.fold_left merge_sourcespans (get_tag_D f) (List.map get_tag_D r) in
-              ELetRec (helpG g, body, span)
-        in
-        Program ([], List.fold_right wrap_G decls (helpE body), tag)
-  and helpG g = List.map helpD g
-  and helpD d =
-    match d with
-    | DFun (name, args, body, tag) ->
-        let helpArg a =
-          match a with
-          | BTuple (_, tag) ->
-              let name = gensym "argtup" in
-              let newbind = BName (name, false, tag) in
-              (newbind, [(a, EId (name, tag), tag)])
-          | _ -> (a, [])
-        in
-        let newargs, argbinds = List.split (List.map helpArg args) in
-        let newbody = ELet (List.flatten argbinds, body, tag) in
-        (BName (name, false, tag), ELambda (newargs, helpE newbody, tag), tag)
-  and helpBE bind =
-    let b, e, btag = bind in
-    let e = helpE e in
-    match b with
-    | BTuple (binds, ttag) -> (
-      match e with
-      | EId _ -> expandTuple binds ttag e
-      | _ ->
-          let newname = gensym "tup" in
-          (BName (newname, false, ttag), e, btag) :: expandTuple binds ttag (EId (newname, ttag)) )
-    | _ -> [(b, e, btag)]
-  and expandTuple binds tag source : sourcespan binding list =
-    let tupleBind i b =
-      match b with
-      | BBlank _ -> []
-      | BName (_, _, btag) ->
-          [(b, EGetItem (source, ENumber (Int64.of_int i, dummy_span), tag), btag)]
-      | BTuple (binds, tag) ->
-          let newname = gensym "tup" in
-          let newexpr = EId (newname, tag) in
-          ( BName (newname, false, tag),
-            EGetItem (source, ENumber (Int64.of_int i, dummy_span), tag),
-            tag )
-          :: expandTuple binds tag newexpr
-    in
-    let size_check =
-      EPrim2 (CheckSize, source, ENumber (Int64.of_int (List.length binds), dummy_span), dummy_span)
-    in
-    let size_check_bind = (BBlank dummy_span, size_check, dummy_span) in
-    size_check_bind :: List.flatten (List.mapi tupleBind binds)
-  and helpE e =
-    match e with
-    | ESeq (e1, e2, tag) -> ELet ([(BBlank tag, helpE e1, tag)], helpE e2, tag)
-    | ETuple (exprs, tag) -> ETuple (List.map helpE exprs, tag)
-    | EGetItem (e, idx, tag) -> EGetItem (helpE e, helpE idx, tag)
-    | ESetItem (e, idx, newval, tag) -> ESetItem (helpE e, helpE idx, helpE newval, tag)
-    | EId (x, tag) -> EId (x, tag)
-    | ENumber (n, tag) -> ENumber (n, tag)
-    | EBool (b, tag) -> EBool (b, tag)
-    | ENil (t, tag) -> ENil (t, tag)
-    | EPrim1 (op, e, tag) -> EPrim1 (op, helpE e, tag)
-    | EPrim2 (op, e1, e2, tag) -> EPrim2 (op, helpE e1, helpE e2, tag)
-    | ELet (binds, body, tag) ->
-        let newbinds = List.map helpBE binds in
-        List.fold_right (fun binds body -> ELet (binds, body, tag)) newbinds (helpE body)
-    | ELetRec (bindexps, body, tag) ->
-        (* ASSUMES well-formed letrec, so only BName bindings *)
-        let newbinds = List.map (fun (bind, e, tag) -> (bind, helpE e, tag)) bindexps in
-        ELetRec (newbinds, helpE body, tag)
-    | EIf (cond, thn, els, tag) -> EIf (helpE cond, helpE thn, helpE els, tag)
-    | EApp (name, args, native, tag) -> EApp (helpE name, List.map helpE args, native, tag)
-    | ELambda (binds, body, tag) ->
-        let expandBind bind =
-          match bind with
-          | BTuple (_, btag) ->
-              let newparam = gensym "tuparg" in
-              (BName (newparam, false, btag), helpBE (bind, EId (newparam, btag), btag))
-          | _ -> (bind, [])
-        in
-        let params, newbinds = List.split (List.map expandBind binds) in
-        let newbody =
-          List.fold_right (fun binds body -> ELet (binds, body, tag)) newbinds (helpE body)
-        in
-        ELambda (params, newbody, tag)
-  in
-  helpP p
+let move_const_to_arg arg num =
+  [IMov (Reg scratch_reg, qword_const num); IMov (arg, Reg scratch_reg)]
 ;;
 
-(* ASSUMES desugaring is complete *)
-let rename_and_tag (p : tag program) : tag program =
-  let rec rename env p =
-    match p with
-    | Program (decls, body, tag) ->
-        Program (List.map (fun group -> List.map (helpD env) group) decls, helpE env body, tag)
-  and helpD env decl =
-    match decl with
-    | DFun (name, args, body, tag) ->
-        let newArgs, env' = helpBS env args in
-        DFun (name, newArgs, helpE env' body, tag)
-  and helpB env b =
-    match b with
-    | BBlank _ -> (b, env)
-    | BName (name, allow_shadow, tag) ->
-        let name' = sprintf "%s_%d" name tag in
-        (BName (name', allow_shadow, tag), (name, name') :: env)
-    | BTuple (binds, tag) ->
-        let binds', env' = helpBS env binds in
-        (BTuple (binds', tag), env')
-  and helpBS env (bs : tag bind list) =
-    match bs with
-    | [] -> ([], env)
-    | b :: bs ->
-        let b', env' = helpB env b in
-        let bs', env'' = helpBS env' bs in
-        (b' :: bs', env'')
-  and helpBG env (bindings : tag binding list) =
-    match bindings with
-    | [] -> ([], env)
-    | (b, e, a) :: bindings ->
-        let b', env' = helpB env b in
-        let e' = helpE env e in
-        let bindings', env'' = helpBG env' bindings in
-        ((b', e', a) :: bindings', env'')
-  and helpE env e =
-    match e with
-    | ESeq (e1, e2, tag) -> ESeq (helpE env e1, helpE env e2, tag)
-    | ETuple (es, tag) -> ETuple (List.map (helpE env) es, tag)
-    | EGetItem (e, idx, tag) -> EGetItem (helpE env e, helpE env idx, tag)
-    | ESetItem (e, idx, newval, tag) -> ESetItem (helpE env e, helpE env idx, helpE env newval, tag)
-    | EPrim1 (op, arg, tag) -> EPrim1 (op, helpE env arg, tag)
-    | EPrim2 (op, left, right, tag) -> EPrim2 (op, helpE env left, helpE env right, tag)
-    | EIf (c, t, f, tag) -> EIf (helpE env c, helpE env t, helpE env f, tag)
-    | ENumber _ -> e
-    | EBool _ -> e
-    | ENil _ -> e
-    | EId (name, tag) -> ( try EId (find env name, tag) with InternalCompilerError _ -> e )
-    | EApp (func, args, native, tag) ->
-        let func = helpE env func in
-        let call_type =
-          (* TODO: If you want, try to determine whether func is a known function name, and if so,
-             whether it's a Snake function or a Native function *)
-          Snake
-        in
-        EApp (func, List.map (helpE env) args, call_type, tag)
-    | ELet (binds, body, tag) ->
-        let binds', env' = helpBG env binds in
-        let body' = helpE env' body in
-        ELet (binds', body', tag)
-    | ELetRec (bindings, body, tag) ->
-        let revbinds, env =
-          List.fold_left
-            (fun (revbinds, env) (b, e, t) ->
-              let b, env = helpB env b in
-              ((b, e, t) :: revbinds, env) )
-            ([], env) bindings
-        in
-        let bindings' =
-          List.fold_left (fun bindings (b, e, tag) -> (b, helpE env e, tag) :: bindings) [] revbinds
-        in
-        let body' = helpE env body in
-        ELetRec (bindings', body', tag)
-    | ELambda (binds, body, tag) ->
-        let binds', env' = helpBS env binds in
-        let body' = helpE env' body in
-        ELambda (binds', body', tag)
-  in
-  rename [] p
+let add_number_to_register reg num =
+  [IMov (Reg scratch_reg, qword_const num); IAdd (Reg reg, Reg scratch_reg)]
 ;;
 
-(* ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-   ;;;;;;; ANFING ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-   ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; *)
-
-type 'a anf_bind =
-  | BSeq of 'a cexpr
-  | BLet of string * 'a cexpr
-  | BLetRec of (string * 'a cexpr) list
-
-let anf (p : tag program) : unit aprogram =
-  let rec helpP (p : tag program) : unit aprogram =
-    match p with
-    | Program ([], body, _) -> AProgram (helpA body, ())
-    | Program _ -> raise (InternalCompilerError "decls should have been desugared away")
-  and helpC (e : tag expr) : unit cexpr * unit anf_bind list =
-    match e with
-    | EPrim1 (op, arg, _) ->
-        let arg_imm, arg_setup = helpI arg in
-        (CPrim1 (op, arg_imm, ()), arg_setup)
-    | EPrim2 (op, left, right, _) ->
-        let left_imm, left_setup = helpI left in
-        let right_imm, right_setup = helpI right in
-        (CPrim2 (op, left_imm, right_imm, ()), left_setup @ right_setup)
-    | EIf (cond, _then, _else, _) ->
-        let cond_imm, cond_setup = helpI cond in
-        (CIf (cond_imm, helpA _then, helpA _else, ()), cond_setup)
-    | ELet ([], body, _) -> helpC body
-    | ELet ((BBlank _, exp, _) :: rest, body, pos) ->
-        let exp_ans, exp_setup = helpC exp in
-        let body_ans, body_setup = helpC (ELet (rest, body, pos)) in
-        (body_ans, exp_setup @ [BSeq exp_ans] @ body_setup)
-    | ELet ((BName (bind, _, _), exp, _) :: rest, body, pos) ->
-        let exp_ans, exp_setup = helpC exp in
-        let body_ans, body_setup = helpC (ELet (rest, body, pos)) in
-        (body_ans, exp_setup @ [BLet (bind, exp_ans)] @ body_setup)
-    | ELetRec (binds, body, _) ->
-        let processBind (bind, rhs, _) =
-          match bind with
-          | BName (name, _, _) -> (name, helpC rhs)
-          | _ ->
-              raise
-                (InternalCompilerError
-                   (sprintf "Encountered a non-simple binding in ANFing a let-rec: %s"
-                      (string_of_bind bind) ) )
-        in
-        let names, new_binds_setup = List.split (List.map processBind binds) in
-        let new_binds, new_setup = List.split new_binds_setup in
-        let body_ans, body_setup = helpC body in
-        (body_ans, BLetRec (List.combine names new_binds) :: body_setup)
-    | ELambda (args, body, _) ->
-        let processBind bind =
-          match bind with
-          | BName (name, _, _) -> name
-          | _ ->
-              raise
-                (InternalCompilerError
-                   (sprintf "Encountered a non-simple binding in ANFing a lambda: %s"
-                      (string_of_bind bind) ) )
-        in
-        (CLambda (List.map processBind args, helpA body, ()), [])
-    | ELet ((BTuple (_, _), _, _) :: _, _, _) ->
-        raise (InternalCompilerError "Tuple bindings should have been desugared away")
-    | EApp (func, args, native, _) ->
-        let func_ans, func_setup = helpI func in
-        let new_args, new_setup = List.split (List.map helpI args) in
-        (CApp (func_ans, new_args, native, ()), func_setup @ List.concat new_setup)
-    | ESeq (e1, e2, _) ->
-        let e1_ans, e1_setup = helpC e1 in
-        let e2_ans, e2_setup = helpC e2 in
-        (e2_ans, e1_setup @ [BSeq e1_ans] @ e2_setup)
-    | ETuple (args, _) ->
-        let new_args, new_setup = List.split (List.map helpI args) in
-        (CTuple (new_args, ()), List.concat new_setup)
-    | EGetItem (tup, idx, _) ->
-        let tup_imm, tup_setup = helpI tup in
-        let idx_imm, idx_setup = helpI idx in
-        (CGetItem (tup_imm, idx_imm, ()), tup_setup @ idx_setup)
-    | ESetItem (tup, idx, newval, _) ->
-        let tup_imm, tup_setup = helpI tup in
-        let idx_imm, idx_setup = helpI idx in
-        let new_imm, new_setup = helpI newval in
-        (CSetItem (tup_imm, idx_imm, new_imm, ()), tup_setup @ idx_setup @ new_setup)
-    | _ ->
-        let imm, setup = helpI e in
-        (CImmExpr imm, setup)
-  and helpI (e : tag expr) : unit immexpr * unit anf_bind list =
-    match e with
-    | ENumber (n, _) -> (ImmNum (n, ()), [])
-    | EBool (b, _) -> (ImmBool (b, ()), [])
-    | EId (name, _) -> (ImmId (name, ()), [])
-    | ENil _ -> (ImmNil (), [])
-    | ESeq (e1, e2, _) ->
-        let e1_imm, e1_setup = helpI e1 in
-        let e2_imm, e2_setup = helpI e2 in
-        (e2_imm, e1_setup @ e2_setup)
-    | ETuple (args, tag) ->
-        let tmp = sprintf "tup_%d" tag in
-        let new_args, new_setup = List.split (List.map helpI args) in
-        (ImmId (tmp, ()), List.concat new_setup @ [BLet (tmp, CTuple (new_args, ()))])
-    | EGetItem (tup, idx, tag) ->
-        let tmp = sprintf "get_%d" tag in
-        let tup_imm, tup_setup = helpI tup in
-        let idx_imm, idx_setup = helpI idx in
-        (ImmId (tmp, ()), tup_setup @ idx_setup @ [BLet (tmp, CGetItem (tup_imm, idx_imm, ()))])
-    | ESetItem (tup, idx, newval, tag) ->
-        let tmp = sprintf "set_%d" tag in
-        let tup_imm, tup_setup = helpI tup in
-        let idx_imm, idx_setup = helpI idx in
-        let new_imm, new_setup = helpI newval in
-        ( ImmId (tmp, ()),
-          tup_setup @ idx_setup @ new_setup @ [BLet (tmp, CSetItem (tup_imm, idx_imm, new_imm, ()))]
-        )
-    | EPrim1 (op, arg, tag) ->
-        let tmp = sprintf "unary_%d" tag in
-        let arg_imm, arg_setup = helpI arg in
-        (ImmId (tmp, ()), arg_setup @ [BLet (tmp, CPrim1 (op, arg_imm, ()))])
-    | EPrim2 (op, left, right, tag) ->
-        let tmp = sprintf "binop_%d" tag in
-        let left_imm, left_setup = helpI left in
-        let right_imm, right_setup = helpI right in
-        ( ImmId (tmp, ()),
-          left_setup @ right_setup @ [BLet (tmp, CPrim2 (op, left_imm, right_imm, ()))] )
-    | EIf (cond, _then, _else, tag) ->
-        let tmp = sprintf "if_%d" tag in
-        let cond_imm, cond_setup = helpI cond in
-        (ImmId (tmp, ()), cond_setup @ [BLet (tmp, CIf (cond_imm, helpA _then, helpA _else, ()))])
-    | EApp (func, args, native, tag) ->
-        let tmp = sprintf "app_%d" tag in
-        let new_func, func_setup = helpI func in
-        let new_args, new_setup = List.split (List.map helpI args) in
-        ( ImmId (tmp, ()),
-          func_setup @ List.concat new_setup @ [BLet (tmp, CApp (new_func, new_args, native, ()))]
-        )
-    | ELet ([], body, _) -> helpI body
-    | ELet ((BBlank _, exp, _) :: rest, body, pos) ->
-        let exp_ans, exp_setup = helpC exp in
-        let body_ans, body_setup = helpI (ELet (rest, body, pos)) in
-        (body_ans, exp_setup @ [BSeq exp_ans] @ body_setup)
-    | ELetRec (binds, body, tag) ->
-        let tmp = sprintf "lam_%d" tag in
-        let processBind (bind, rhs, _) =
-          match bind with
-          | BName (name, _, _) -> (name, helpC rhs)
-          | _ ->
-              raise
-                (InternalCompilerError
-                   (sprintf "Encountered a non-simple binding in ANFing a let-rec: %s"
-                      (string_of_bind bind) ) )
-        in
-        let names, new_binds_setup = List.split (List.map processBind binds) in
-        let new_binds, new_setup = List.split new_binds_setup in
-        let body_ans, body_setup = helpC body in
-        ( ImmId (tmp, ()),
-          List.concat new_setup
-          @ [BLetRec (List.combine names new_binds)]
-          @ body_setup
-          @ [BLet (tmp, body_ans)] )
-    | ELambda (args, body, tag) ->
-        let tmp = sprintf "lam_%d" tag in
-        let processBind bind =
-          match bind with
-          | BName (name, _, _) -> name
-          | _ ->
-              raise
-                (InternalCompilerError
-                   (sprintf "Encountered a non-simple binding in ANFing a lambda: %s"
-                      (string_of_bind bind) ) )
-        in
-        (ImmId (tmp, ()), [BLet (tmp, CLambda (List.map processBind args, helpA body, ()))])
-    | ELet ((BName (bind, _, _), exp, _) :: rest, body, pos) ->
-        let exp_ans, exp_setup = helpC exp in
-        let body_ans, body_setup = helpI (ELet (rest, body, pos)) in
-        (body_ans, exp_setup @ [BLet (bind, exp_ans)] @ body_setup)
-    | ELet ((BTuple (_, _), _, _) :: _, _, _) ->
-        raise (InternalCompilerError "Tuple bindings should have been desugared away")
-  and helpA e : unit aexpr =
-    let ans, ans_setup = helpC e in
-    List.fold_right
-      (fun bind body ->
-        match bind with
-        | BSeq exp -> ASeq (exp, body, ())
-        | BLet (name, exp) -> ALet (name, exp, body, ())
-        | BLetRec names -> ALetRec (names, body, ()) )
-      ans_setup (ACExpr ans)
-  in
-  helpP p
+let jump_not_type mask tag imm not_type_label =
+  [ IMov (Reg RAX, imm);
+    IAnd (Reg RAX, HexConst mask);
+    ICmp (Reg RAX, HexConst tag);
+    IMov (Reg RAX, imm);
+    IJnz (Label not_type_label) ]
 ;;
 
-(* IMPLEMENT THIS FROM YOUR PREVIOUS ASSIGNMENT *)
-let free_vars (e : 'a aexpr) : string list =
-  raise (NotYetImplemented "Implement free_vars for racer")
+let jump_not_num = jump_not_type num_tag_mask num_tag
+
+let jump_not_bool = jump_not_type bool_tag_mask bool_tag
+
+let jump_not_tuple = jump_not_type tuple_tag_mask tuple_tag
+
+let jump_not_func = jump_not_type closure_tag_mask closure_tag
+
+(* assumes the heap pointer is the .... *)
+
+let rec compile_fun_body
+    (name : string)
+    (free_vars : string list)
+    (body : tag aexpr)
+    (env : arg name_envt tag_envt)
+    (current_env : tag) =
+  let lookup_env = List.assoc current_env env in
+  let stack_setup = stack_setup_pushes body env current_env in
+  let free_var_moves = move_free_vars free_vars lookup_env in
+  let compiled_body = compile_aexpr body env current_env in
+  let stack_cleanup = [IMov (Reg RSP, Reg RBP); IPop (Reg RBP)] in
+  ([ILabel name], stack_setup @ free_var_moves @ compiled_body @ stack_cleanup @ [IRet])
+
+and request_heap_size size =
+  compile_native_fun "?try_gc" [Reg heap_reg; qword_const size; Reg RBP; Reg RSP]
+  @ [ IMov (Reg heap_reg, Reg RAX);
+      IMov (Reg scratch_reg, qword_const size);
+      IAdd (Reg heap_reg, Reg scratch_reg) ]
+(* let verify_size_instr =
+    [ IMov (Reg scratch_reg, Reg heap_end_reg);
+      ISub (Reg scratch_reg, Reg heap_reg);
+      IMov (Reg RAX, qword_const size);
+      ICmp (Reg scratch_reg, Reg RAX);
+      IJl (Label err_OUT_OF_MEMORY) ]
+  in
+  let allocate = [IMov (Reg RAX, Reg heap_reg)] @ add_number_to_register heap_reg size in
+  verify_size_instr @ allocate *)
+
+and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) current_env :
+    instruction list =
+  match body with
+  | CLambda (args, func_body, tag) ->
+      let lookup_env = List.assoc current_env env in
+      let free_vars = free_vars (ACExpr body) in
+      let free_var_args = List.map (fun var -> List.assoc var lookup_env) free_vars in
+      let lambda_label = sprintf "lambda_%d" tag in
+      let done_label = sprintf "done_%d" tag in
+      let _, body = compile_fun_body lambda_label free_vars func_body env tag in
+      let fun_tuple_size = 3 + List.length free_vars in
+      let fun_tuple_size =
+        if fun_tuple_size mod 2 == 1 then
+          fun_tuple_size + 1
+        else
+          fun_tuple_size
+      in
+      let arity = List.length args in
+      let num_free_vars = List.length free_vars in
+      let move_value_into_tuple_offset offset arg =
+        [IMov (Reg scratch_reg, arg); IMov (RegOffset (offset, RAX), Reg scratch_reg)]
+      in
+      let allocate_heap_space = request_heap_size (word_size * fun_tuple_size) in
+      let all_closure_data =
+        [qword_const (2 * arity); Label lambda_label; qword_const num_free_vars] @ free_var_args
+      in
+      let populate_closure_data =
+        List.concat
+          (List.mapi (fun idx arg -> move_value_into_tuple_offset idx arg) all_closure_data)
+      in
+      [IJmp (Label done_label)] @ [ILabel lambda_label] @ body @ [ILabel done_label]
+      @ allocate_heap_space @ populate_closure_data
+      @ [IAdd (Reg RAX, Sized (QWORD_PTR, Const closure_tag))]
+  | _ -> raise (InternalCompilerError "Compile_anonymous_fun only takes lambdas")
+
+and compile_named_fun (fun_name : string) (body : tag cexpr) (env : arg name_envt tag_envt) :
+    instruction list * instruction list =
+  let free_vars = free_vars (ACExpr body) in
+  let free_vars = List.filter (fun s -> s != fun_name) free_vars in
+  match body with
+  | CLambda (_, func_body, tag) -> compile_fun_body fun_name free_vars func_body env tag
+  | _ -> raise (InternalCompilerError "compile_fun should receive a lambda")
+
+and compile_fun_group
+    (functions : (string * tag cexpr) list)
+    (tag : tag)
+    (env : arg name_envt tag_envt)
+    (current_env : tag) : instruction list =
+  let fun_size (name, lambda) =
+    (* Arity + code pointer + num free + #free *)
+    let free_vars = free_vars (ACExpr lambda) in
+    let free_vars = List.filter (fun s -> s != name) free_vars in
+    let size = 3 + List.length free_vars in
+    if size mod 2 == 1 then
+      size + 1
+    else
+      size
+  in
+  let sizes = List.map fun_size functions in
+  let total_words = List.fold_left ( + ) 0 sizes in
+  let total_size = word_size * total_words in
+  let compile_function (name, lambda) = compile_named_fun name lambda env in
+  let join (prelude, body) = prelude @ body in
+  let compiled_functions = List.concat (List.map join (List.map compile_function functions)) in
+  let lookup_env = List.assoc current_env env in
+  let setup_func_local func =
+    let name, _ = func in
+    let local_location = List.assoc name lookup_env in
+    [ IMov (local_location, Reg RAX);
+      IMov (Reg scratch_reg, Const 5L);
+      IAdd (local_location, Reg scratch_reg);
+      IAdd (Reg RAX, Const (Int64.of_int (fun_size func * word_size))) ]
+  in
+  let setup_func_locals = List.concat (List.map setup_func_local functions) in
+  let setup_func_tuple (name, lambda) =
+    match lambda with
+    | CLambda (args, _, _) ->
+        let free_vars = free_vars (ACExpr lambda) in
+        let free_vars = List.filter (fun s -> s != name) free_vars in
+        let arity = List.length args in
+        let num_free_vars = List.length free_vars in
+        let free_var_tup_setups =
+          List.concat
+            (List.mapi
+               (fun idx name ->
+                 [ IMov (Reg scratch_reg, List.assoc name lookup_env);
+                   IMov (RegOffset (3 + idx, RAX), Reg scratch_reg) ] )
+               free_vars )
+        in
+        [ IMov (Reg RAX, List.assoc name lookup_env);
+          ISub (Reg RAX, Sized (QWORD_PTR, Const 5L));
+          IMov (Reg scratch_reg, Sized (QWORD_PTR, Const (Int64.of_int (2 * arity))));
+          IMov (RegOffset (0, RAX), Reg scratch_reg);
+          IMov (Reg scratch_reg, Sized (QWORD_PTR, Label name));
+          IMov (RegOffset (1, RAX), Reg scratch_reg);
+          IMov (Reg scratch_reg, Sized (QWORD_PTR, Const (Int64.of_int num_free_vars)));
+          IMov (RegOffset (2, RAX), Reg scratch_reg) ]
+        @ free_var_tup_setups
+    | _ -> failwith ""
+  in
+  let setup_func_tuples = List.concat (List.map setup_func_tuple functions) in
+  [IJmp (Label (sprintf "done_%d" tag))]
+  @ compiled_functions
+  @ [ILabel (sprintf "done_%d" tag)]
+  @ request_heap_size total_size
+  @ setup_func_locals
+  @ setup_func_tuples
+
+and compile_aexpr (e : tag aexpr) (env : arg name_envt tag_envt) (current_env : tag) :
+    instruction list =
+  match e with
+  | ALet (name, bind, body, _) ->
+      let prelude = compile_cexpr bind env current_env in
+      let body = compile_aexpr body env current_env in
+      let lookup_env = List.assoc current_env env in
+      prelude @ [IMov ((try find lookup_env name with _ -> failwith "ERR 2"), Reg RAX)] @ body
+  | ACExpr cexpr -> compile_cexpr cexpr env current_env
+  | ASeq (fst, snd, _) -> compile_cexpr fst env current_env @ compile_aexpr snd env current_env
+  | ALetRec (bindings, body, tag) ->
+      compile_fun_group bindings tag env current_env @ compile_aexpr body env current_env
+
+and compile_if
+    (cond : tag immexpr)
+    (thn : tag aexpr)
+    (els : tag aexpr)
+    (tag : tag)
+    (env : arg name_envt tag_envt)
+    current_env =
+  let cond_imm = compile_imm cond env current_env in
+  let thn_instructions = compile_aexpr thn env current_env in
+  let els_instructions = compile_aexpr els env current_env in
+  let is_true_label = sprintf "is_true_%d" tag in
+  let done_label = sprintf "done_%d" tag in
+  let check_cond_bool = jump_not_bool cond_imm err_IF_NOT_BOOL in
+  let check_cond_true =
+    [IMov (Reg scratch_reg, const_true); ICmp (Reg RAX, Reg scratch_reg); IJz (Label is_true_label)]
+  in
+  let skip_true_instructions = [IJmp (Label done_label); ILabel is_true_label] in
+  check_cond_bool @ check_cond_true @ els_instructions @ skip_true_instructions @ thn_instructions
+  @ [ILabel done_label]
+
+and compile_prim1 (op : prim1) (expr : tag immexpr) (tag : tag) env current_env =
+  let imm = compile_imm expr env current_env in
+  let done_label = sprintf "done_%d" tag in
+  let true_if_type is_not_type_label =
+    [ IMov (Reg RAX, const_true);
+      IJmp (Label done_label);
+      ILabel is_not_type_label;
+      IMov (Reg RAX, const_false);
+      ILabel done_label ]
+  in
+  let is_type_instructions jump_if_not_type label =
+    let is_not_type_label = sprintf "%s_%d" label tag in
+    jump_if_not_type imm is_not_type_label @ true_if_type is_not_type_label
+  in
+  let arith_op instruction =
+    jump_not_num imm err_ARITH_NOT_NUM @ [instruction; IJo (Label err_OVERFLOW)]
+  in
+  let logic_op operation_instructions =
+    jump_not_bool imm err_LOGIC_NOT_BOOL @ operation_instructions
+  in
+  match op with
+  | Add1 -> arith_op (IAdd (Reg RAX, Const 2L))
+  | Sub1 -> arith_op (ISub (Reg RAX, Const 2L))
+  | IsNum -> is_type_instructions jump_not_num "is_not_num"
+  | IsBool -> is_type_instructions jump_not_bool "is_not_bool"
+  | IsTuple -> is_type_instructions jump_not_tuple "is_not_tuple"
+  | Not -> logic_op [IMov (Reg scratch_reg, bool_mask); IXor (Reg RAX, Reg scratch_reg)]
+  | PrintStack ->
+      [ IMov (Reg RDI, imm);
+        IMov (Reg RSI, Reg RSP);
+        IMov (Reg RDX, Reg RBP);
+        IMov (Reg RCX, Const Int64.zero);
+        ICall (Label "printStack") ]
+
+and compile_prim2
+    (op : cprim2)
+    (expr1 : tag immexpr)
+    (expr2 : tag immexpr)
+    (tag : tag)
+    env
+    current_env =
+  let imm1 = compile_imm expr1 env current_env in
+  let imm2 = compile_imm expr2 env current_env in
+  let done_label = sprintf "done_%d" tag in
+  (* Leaves imm1 in RAX, imm2 in scratch_reg *)
+  let move_imms_to_registers = [IMov (Reg RAX, imm1); IMov (Reg scratch_reg, imm2)] in
+  let validate_nums error_label =
+    let validate_num1 = jump_not_num imm1 error_label in
+    let validate_num2 = jump_not_num imm2 error_label in
+    validate_num1 @ validate_num2
+  in
+  (* arithmetic ops assumes the left operand is in RAX and the right operand is in scratch_reg *)
+  let arithmetic_op arith_instructions =
+    let check_num_tags = validate_nums err_ARITH_NOT_NUM in
+    let check_overflow = [IJo (Label err_OVERFLOW)] in
+    check_num_tags @ move_imms_to_registers @ arith_instructions @ check_overflow
+  in
+  (* jump constructor only takes in jg, jge, jl, jle *)
+  (* Check type of imm2 first so that we can move it to r11 and leave imm1 in rax *)
+  let compare_values comparison_name (jump_constructor : string -> instruction) =
+    let comparison_label = sprintf "%s_%d" comparison_name tag in
+    move_imms_to_registers
+    @ [ ICmp (Reg RAX, Reg scratch_reg);
+        jump_constructor comparison_label;
+        IMov (Reg RAX, const_false);
+        IJmp (Label done_label);
+        ILabel comparison_label;
+        IMov (Reg RAX, const_true);
+        ILabel done_label ]
+  in
+  let compare_num comparison_name (jump_constructor : string -> instruction) =
+    validate_nums err_COMP_NOT_NUM @ compare_values comparison_name jump_constructor
+  in
+  match op with
+  | CPlus -> arithmetic_op [IAdd (Reg RAX, Reg scratch_reg)]
+  | CMinus -> arithmetic_op [ISub (Reg RAX, Reg scratch_reg)]
+  | CTimes -> arithmetic_op [ISar (Reg RAX, Const 1L); IMul (Reg RAX, Reg scratch_reg)]
+  | CGreater -> compare_num "greater" (fun label -> IJg (Label label))
+  | CGreaterEq -> compare_num "greater_eq" (fun label -> IJge (Label label))
+  | CLess -> compare_num "less" (fun label -> IJl (Label label))
+  | CLessEq -> compare_num "less_eq" (fun label -> IJle (Label label))
+  | CEq -> compare_values "equals" (fun label -> IJz (Label label))
+  | CCheckSize ->
+      let valid_size = sprintf "valid_size_%d" tag in
+      let validate_tuple = jump_not_tuple imm1 err_GET_NOT_TUPLE in
+      let validate_idx = jump_not_num imm2 err_GET_NOT_NUM in
+      validate_tuple @ validate_idx
+      @ [ IMov (Reg RAX, imm1);
+          IMov (Reg scratch_reg, Sized (QWORD_PTR, Const tuple_tag));
+          ISub (Reg RAX, Reg scratch_reg);
+          IMov (Reg RAX, RegOffset (0, RAX));
+          IMov (Reg scratch_reg, imm2);
+          ICmp (Reg RAX, Reg scratch_reg);
+          IJz (Label valid_size);
+          IMov (Reg scratch_reg, imm2);
+          IJmp (Label err_WRONG_DESTRUCTURE_SIZE);
+          ILabel valid_size;
+          IMov (Reg RAX, imm1) ]
+
+and compile_shortcircuit
+    (op : shortcircuit)
+    (expr1 : tag immexpr)
+    (expr2 : tag aexpr)
+    (tag : tag)
+    env
+    current_env =
+  let imm = compile_imm expr1 env current_env in
+  let done_label = sprintf "done_%d" tag in
+  let short_circuit imm short_circuit_result =
+    [ IMov (Reg RAX, imm);
+      IMov (Reg scratch_reg, short_circuit_result);
+      ICmp (Reg RAX, Reg scratch_reg);
+      IJz (Label done_label) ]
+  in
+  let short_circuit_op op_name short_circuit_value =
+    let op_label = sprintf "%s_%d" op_name tag in
+    [ILabel op_label]
+    @ jump_not_bool imm err_LOGIC_NOT_BOOL
+    @ short_circuit imm short_circuit_value
+    @ compile_aexpr expr2 env current_env
+    @ [IMov (Reg scratch_reg, Reg RAX)]
+    @ jump_not_bool (Reg scratch_reg) err_LOGIC_NOT_BOOL
+    @ [ILabel done_label]
+  in
+  match op with
+  | CAnd -> short_circuit_op "and" const_false
+  | COr -> short_circuit_op "or" const_true
+
+and setup_func_args (args : arg list) (call_type : call_type) =
+  let register_args, stack_args =
+    match call_type with
+    | Native -> get_first_n_elements args 6
+    | Snake -> ([], args)
+    | _ -> raise (InternalCompilerError "Only snake and native function calls can be compiled.")
+  in
+  let arg_pushes =
+    List.map
+      (fun arg -> [IMov (Reg scratch_reg, arg); IPush (Reg scratch_reg)])
+      (List.rev stack_args)
+  in
+  let stack_pushes = List.concat arg_pushes in
+  let padded_stack_pushes, num_args_pushed =
+    let num_args = List.length stack_args in
+    if num_args mod 2 == 1 then
+      ([IPush (Const 0L)] @ stack_pushes, num_args + 1)
+    else
+      (stack_pushes, num_args)
+  in
+  let register_moves =
+    List.mapi (fun idx arg -> IMov (Reg (List.nth first_six_args_registers idx), arg)) register_args
+  in
+  (register_moves @ padded_stack_pushes, num_args_pushed)
+
+and compile_native_fun (name : string) (args : arg list) =
+  let args_setup, number_args = setup_func_args args Native in
+  args_setup @ [ICall (Label name); IAdd (Reg RSP, Const (Int64.of_int (8 * number_args)))]
+
+and compile_snake_fun (func : tag immexpr) (args : arg list) env current_env =
+  let closure_imm = compile_imm func env current_env in
+  let args_setup, number_args_pushed = setup_func_args (closure_imm :: args) Snake in
+  let check_closure = jump_not_func closure_imm err_CALL_NOT_CLOSURE in
+  let arity_check =
+    let function_arity = List.length args in
+    [ IMov (Reg RAX, closure_imm);
+      ISub (Reg RAX, Sized (QWORD_PTR, Const closure_tag));
+      IMov (Reg scratch_reg, RegOffset (0, RAX));
+      IMov (Reg RAX, Const (Int64.of_int (2 * function_arity)));
+      ICmp (Reg RAX, Reg scratch_reg);
+      IJne (Label err_CALL_ARITY_ERR) ]
+  in
+  check_closure @ arity_check @ args_setup
+  @ [ IMov (Reg RAX, closure_imm);
+      IAdd (Reg RAX, Const 3L);
+      ICall (RegOffset (0, RAX));
+      IAdd (Reg RSP, Const (Int64.of_int (8 * number_args_pushed))) ]
+
+and compile_tuple (elements : tag immexpr list) env tag =
+  let size = List.length elements in
+  let imms = List.map (fun imm -> compile_imm imm env tag) elements in
+  let set_tuple_words =
+    List.concat
+      (List.mapi
+         (fun idx imm ->
+           [IMov (Reg scratch_reg, imm); IMov (RegOffset (idx + 1, RAX), Reg scratch_reg)] )
+         imms )
+  in
+  let num_words_to_request =
+    if (size + 1) (*Length word*) mod 2 == 1 then
+      size + 2
+    else
+      size + 1
+  in
+  let total_size = num_words_to_request * word_size in
+  request_heap_size total_size
+  @ move_const_to_arg (RegOffset (0, RAX)) (2 * size)
+  @ set_tuple_words
+  @ add_number_to_register RAX 1 (*TUPLE TAG*)
+
+and validate_tuple_idx_bounds (tuple_imm : arg) (idx_imm : arg) tuple_err num_err =
+  let check_tuple_imm_is_tuple = jump_not_tuple tuple_imm tuple_err in
+  let check_idx_imm_is_number = jump_not_num idx_imm num_err in
+  let check_tuple_is_not_nil =
+    [IMov (Reg RAX, tuple_imm); ICmp (Reg RAX, const_nil); IJe (Label err_NIL_DEREF)]
+  in
+  let check_idx_imm_positive =
+    [ IMov (Reg scratch_reg, idx_imm);
+      ICmp (Reg scratch_reg, Const 0L);
+      IJl (Label err_GET_LOW_INDEX) ]
+  in
+  let check_idx_imm_within_bounds =
+    [ IMov (Reg scratch_reg, idx_imm);
+      ISar (Reg scratch_reg, Const 1L);
+      IMov (Reg RAX, tuple_imm);
+      ISub (Reg RAX, Const tuple_tag);
+      IMov (Reg RAX, RegOffset (0, RAX));
+      ISar (Reg RAX, Const 1L);
+      ICmp (Reg scratch_reg, Reg RAX);
+      IJge (Label err_GET_HIGH_INDEX) ]
+  in
+  check_tuple_imm_is_tuple @ check_idx_imm_is_number @ check_tuple_is_not_nil
+  @ check_idx_imm_positive @ check_idx_imm_within_bounds
+
+(* Moves the tuple immediate value into RAX and the index immediatey value into scratch_register *)
+and setup_tuple_and_index (tuple_imm : arg) (idx_imm : arg) =
+  [ IMov (Reg scratch_reg, idx_imm);
+    ISar (Reg scratch_reg, Const 1L);
+    IMov (Reg RAX, tuple_imm);
+    ISub (Reg RAX, Const tuple_tag) ]
+
+and compile_get_tuple (tuple : tag immexpr) (idx : tag immexpr) (env : arg name_envt tag_envt) tag =
+  let tuple_imm = compile_imm tuple env tag in
+  let idx_imm = compile_imm idx env tag in
+  let validate_tuple_and_idx =
+    validate_tuple_idx_bounds tuple_imm idx_imm err_GET_NOT_TUPLE err_GET_NOT_NUM
+  in
+  let setup_tuple_and_index = setup_tuple_and_index tuple_imm idx_imm in
+  validate_tuple_and_idx @ setup_tuple_and_index
+  @ [IMov (Reg RAX, RegOffsetReg (RAX, scratch_reg, word_size, word_size))]
+
+and compile_set_tuple
+    (tuple : tag immexpr)
+    (idx : tag immexpr)
+    (value : tag immexpr)
+    (env : arg name_envt tag_envt)
+    tag =
+  let tuple_imm = compile_imm tuple env tag in
+  let idx_imm = compile_imm idx env tag in
+  let new_val_imm = compile_imm value env tag in
+  let second_scratch_reg = Reg R13 in
+  let validate_tuple_and_idx =
+    validate_tuple_idx_bounds tuple_imm idx_imm err_SET_NOT_TUPLE err_SET_NOT_NUM
+  in
+  let setup_tuple_and_index = setup_tuple_and_index tuple_imm idx_imm in
+  validate_tuple_and_idx @ setup_tuple_and_index
+  @ [ IMov (second_scratch_reg, new_val_imm);
+      IMov (RegOffsetReg (RAX, scratch_reg, word_size, word_size), second_scratch_reg);
+      IMov (Reg RAX, new_val_imm) ]
+
+and compile_cexpr (e : tag cexpr) (env : arg name_envt tag_envt) current_env =
+  match e with
+  | CIf (cond, thn, els, tag) -> compile_if cond thn els tag env current_env
+  | CPrim1 (op, expr, tag) -> compile_prim1 op expr tag env current_env
+  | CPrim2 (op, expr1, expr2, tag) -> compile_prim2 op expr1 expr2 tag env current_env
+  | CShortCircuit (op, l, r, tag) -> compile_shortcircuit op l r tag env current_env
+  | CApp (func, args, call_type, _) -> (
+      let arg_imms = List.map (fun arg -> compile_imm arg env current_env) args in
+      match (func, call_type) with
+      | ImmId (name, _), Native -> compile_native_fun name arg_imms
+      | func, Snake -> compile_snake_fun func arg_imms env current_env
+      | _ -> raise (InternalCompilerError "Invalid function and call_type pair") )
+  | CImmExpr immexpr -> [IMov (Reg RAX, compile_imm immexpr env current_env)]
+  | CTuple (elements, _) -> compile_tuple elements env current_env
+  | CGetItem (tup, idx, _) -> compile_get_tuple tup idx env current_env
+  | CSetItem (tup, idx, new_val, _) -> compile_set_tuple tup idx new_val env current_env
+  | CLambda _ -> compile_anonymous_fun e env current_env
+
+and compile_imm e (env : arg name_envt tag_envt) tag =
+  match e with
+  | ImmNum (n, _) -> Const (Int64.shift_left n 1)
+  | ImmBool (true, _) -> const_true
+  | ImmBool (false, _) -> const_false
+  | ImmId (x, _) -> (
+    try find (List.assoc tag env) x
+    with _ -> failwith (sprintf "ERR IMM NOT FOUND IN ENV: %d %s" tag (get_env_names env)) )
+  | ImmNil _ -> const_nil
+;;
+
+let compile_error_section ((name, code) : string * int64) : instruction list =
+  [ILabel name; IMov (Reg RDI, Const code); IMov (Reg RSI, Reg RAX); ICall (Label err_function)]
+;;
+
+let compile_prog ((anfed : tag aprogram), (env : arg name_envt tag_envt)) : string =
+  match anfed with
+  | AProgram (body, tag) ->
+      let built_in_names = "?error" :: built_in_helpers in
+      let built_in_strings = List.map (fun s -> "extern " ^ s) built_in_names in
+      let header_functions = List.fold_left (fun s i -> sprintf "%s\n%s" s i) "" built_in_strings in
+      let header = sprintf "section .text%s\nglobal ?our_code_starts_here" header_functions in
+      let function_label, comp_body = compile_fun_body "?our_code_starts_here" [] body env tag in
+      let heap_start =
+        [ ILineComment "heap start";
+          IInstrComment
+            ( IMov (Reg heap_reg, Reg (List.nth first_six_args_registers 0)),
+              "Load heap_reg with our argument, the heap pointer" );
+          IInstrComment (IAdd (Reg heap_reg, Const 15L), "Align it to the nearest multiple of 16");
+          IInstrComment
+            (IAnd (Reg heap_reg, HexConst 0xFFFFFFFFFFFFFFF0L), "by adding no more than 15 to it");
+          IMov (Reg heap_end_reg, Reg heap_reg);
+          IAdd (Reg heap_end_reg, Reg (List.nth first_six_args_registers 1)) ]
+      in
+      let set_stack_bottom =
+        [IMov (Reg R12, Reg RDI)]
+        @ compile_native_fun "?set_stack_bottom" [Reg RBP]
+        @ [IMov (Reg RDI, Reg R12)]
+      in
+      let error_blocks = List.concat (List.map compile_error_section error_table) in
+      let ocsh =
+        to_asm (function_label @ set_stack_bottom @ heap_start @ comp_body @ error_blocks)
+      in
+      header ^ ocsh
+;;
+
+let add_built_ins (prog : sourcespan program) : sourcespan program =
+  let (Program (decls, body, source)) = prog in
+  let equal_decl =
+    DFun
+      ( "equal",
+        [BName ("first", source); BName ("second", source)],
+        EApp
+          (EId ("?equal", source), [EId ("first", source); EId ("second", source)], Native, source),
+        source )
+  in
+  let print_decl =
+    DFun
+      ( "print",
+        [BName ("first", source)],
+        EApp (EId ("?print", source), [EId ("first", source)], Native, source),
+        source )
+  in
+  (* let print_stack_decl =
+    DFun
+      ( "printStack",
+        [BName ("first", false, source)],
+        EApp
+          ( EId ("printStack#", source),
+            [EId ("first", source); EId ("second", source)],
+            Native,
+            source ),
+        source )
+  in *)
+  let input_decl = DFun ("input", [], EApp (EId ("?input", source), [], Native, source), source) in
+  Program ([[equal_decl; print_decl; input_decl]] @ decls, body, source)
 ;;
 
 let free_vars_cache (prog : 'a aprogram) : StringSet.t aprogram =
   raise (NotYetImplemented "Implement free_vars_cache for racer")
-;;
-
-(* IMPLEMENT THIS FROM YOUR PREVIOUS ASSIGNMENT *)
-let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt name_envt =
-  raise (NotYetImplemented "Implement stack allocation for racer")
 ;;
 
 (* IMPLEMENT THE BELOW *)
@@ -844,221 +850,14 @@ let color_graph (g : grapht) (init_env : arg name_envt) : arg name_envt =
   raise (NotYetImplemented "Implement graph coloring for racer")
 ;;
 
-let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt name_envt =
+let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
   raise (NotYetImplemented "Implement register allocation for racer")
 ;;
 
-let count_vars e =
-  let rec helpA e =
-    match e with
-    | ASeq (e1, e2, _) -> max (helpC e1) (helpA e2)
-    | ALet (_, bind, body, _) -> 1 + max (helpC bind) (helpA body)
-    | ALetRec (binds, body, _) ->
-        List.length binds
-        + List.fold_left max (helpA body) (List.map (fun (_, rhs) -> helpC rhs) binds)
-    | ACExpr e -> helpC e
-  and helpC e =
-    match e with
-    | CIf (_, t, f, _) -> max (helpA t) (helpA f)
-    | _ -> 0
-  in
-  helpA e
-;;
-
-let rec replicate x i =
-  if i = 0 then
-    []
-  else
-    x :: replicate x (i - 1)
-
-and reserve size tag =
-  let ok = sprintf "$memcheck_%d" tag in
-  [ IInstrComment
-      (IMov (Reg RAX, LabelContents "?HEAP_END"), sprintf "Reserving %d words" (size / word_size));
-    ISub (Reg RAX, Const (Int64.of_int size));
-    ICmp (Reg RAX, Reg heap_reg);
-    IJge (Label ok) ]
-  @ native_call (Label "?try_gc")
-      [ Sized (QWORD_PTR, Reg heap_reg);
-        (* alloc_ptr in C *)
-        Sized (QWORD_PTR, Const (Int64.of_int size));
-        (* bytes_needed in C *)
-        Sized (QWORD_PTR, Reg RBP);
-        (* first_frame in C *)
-        Sized (QWORD_PTR, Reg RSP) (* stack_top in C *) ]
-  @ [ IInstrComment
-        ( IMov (Reg heap_reg, Reg RAX),
-          "assume gc success if returning here, so RAX holds the new heap_reg value" );
-      ILabel ok ]
-
-(* IMPLEMENT THIS FROM YOUR PREVIOUS ASSIGNMENT *)
-(* Additionally, you are provided an initial environment of values that you may want to
-   assume should take up the first few stack slots.  See the compiliation of Programs
-   below for one way to use this ability... *)
-and compile_fun name args body initial_env = raise (NotYetImplemented "NYI: compile_fun")
-
-and args_help args regs =
-  match (args, regs) with
-  | arg :: args, reg :: regs -> IMov (Sized (QWORD_PTR, Reg reg), arg) :: args_help args regs
-  | args, [] -> List.rev_map (fun arg -> IPush arg) args
-  | [], _ -> []
-
-and native_call label args =
-  (* We know that on entry to every function, RSP is 16-byte aligned.
-     We know that every frame is a multiple of 16 bytes.
-     The call instruction pushes one return pointer onto the stack.
-     The first thing we do is push RBP onto the stack
-     So, we add 8 bytes of padding IFF the number of spilled args is *ODD*.
-  *)
-  let num_stack_args = max (List.length args - 6) 0 in
-  let padding_needed = num_stack_args mod 2 <> 0 in
-  let setup =
-    ( if padding_needed then
-        [IInstrComment (IPush (Sized (QWORD_PTR, Const 0L)), "Padding to 16-byte alignment")]
-      else
-        [] )
-    @ args_help args first_six_args_registers
-  in
-  let teardown =
-    ( if num_stack_args = 0 then
-        []
-      else
-        [ IInstrComment
-            ( IAdd (Reg RSP, Const (Int64.of_int (word_size * num_stack_args))),
-              sprintf "Popping %d arguments" num_stack_args ) ] )
-    @
-    if padding_needed then
-      [IInstrComment (IAdd (Reg RSP, Const (Int64.of_int word_size)), "Unpadding one word")]
-    else
-      []
-  in
-  setup @ [ICall label] @ teardown
-
-(* UPDATE THIS TO HANDLE FIRST-CLASS FUNCTIONS AS NEEDED -- THIS CODE WILL NOT WORK AS WRITTEN *)
-and call (closure : arg) args =
-  let setup =
-    List.rev_map
-      (fun arg ->
-        match arg with
-        | Sized _ -> IPush arg
-        | _ -> IPush (Sized (DWORD_PTR, arg)) )
-      args
-  in
-  let teardown =
-    let len = List.length args in
-    if len = 0 then
-      []
-    else
-      [ IInstrComment
-          ( IAdd (Reg RSP, Const (Int64.of_int (word_size * len))),
-            sprintf "Popping %d arguments" len ) ]
-  in
-  setup @ [ICall closure] @ teardown
-;;
-
-(* This function can be used to take the native functions and produce DFuns whose bodies
-   simply contain an EApp (with a Native call_type) to that native function.  Then,
-   your existing compilation can turn these DFuns into ELambdas, which can then be called
-   as in the rest of Fer-De-Lance, but the Native EApps will do the work of actually
-   native_calling the runtime-provided functions. *)
-let add_native_lambdas (p : sourcespan program) =
-  let wrap_native name arity =
-    let argnames = List.init arity (fun i -> sprintf "%s_arg_%d" name i) in
-    [ DFun
-        ( name,
-          List.map (fun name -> BName (name, false, dummy_span)) argnames,
-          EApp
-            ( EId (name, dummy_span),
-              List.map (fun name -> EId (name, dummy_span)) argnames,
-              Native,
-              dummy_span ),
-          dummy_span ) ]
-  in
-  match p with
-  | Program (declss, body, tag) ->
-      Program
-        ( List.fold_left
-            (fun declss (name, (_, arity)) -> wrap_native name arity :: declss)
-            declss native_fun_bindings,
-          body,
-          tag )
-;;
-
-let compile_prog (anfed, (env : arg name_envt name_envt)) =
-  let prelude =
-    "section .text\n\
-     extern ?error\n\
-     extern ?input\n\
-     extern ?print\n\
-     extern ?print_stack\n\
-     extern ?equal\n\
-     extern ?try_gc\n\
-     extern ?naive_print_heap\n\
-     extern ?HEAP\n\
-     extern ?HEAP_END\n\
-     extern ?set_stack_bottom\n\
-     global ?our_code_starts_here"
-  in
-  let suffix =
-    sprintf
-      "\n\
-       ?err_comp_not_num:%s\n\
-       ?err_arith_not_num:%s\n\
-       ?err_logic_not_bool:%s\n\
-       ?err_if_not_bool:%s\n\
-       ?err_overflow:%s\n\
-       ?err_get_not_tuple:%s\n\
-       ?err_get_low_index:%s\n\
-       ?err_get_high_index:%s\n\
-       ?err_nil_deref:%s\n\
-       ?err_out_of_memory:%s\n\
-       ?err_set_not_tuple:%s\n\
-       ?err_set_low_index:%s\n\
-       ?err_set_high_index:%s\n\
-       ?err_call_not_closure:%s\n\
-       ?err_call_arity_err:%s\n"
-      (to_asm (native_call (Label "?error") [Const err_COMP_NOT_NUM; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_ARITH_NOT_NUM; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_LOGIC_NOT_BOOL; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_IF_NOT_BOOL; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_OVERFLOW; Reg RAX]))
-      (to_asm (native_call (Label "?error") [Const err_GET_NOT_TUPLE; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_GET_LOW_INDEX; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_GET_HIGH_INDEX]))
-      (to_asm (native_call (Label "?error") [Const err_NIL_DEREF; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_OUT_OF_MEMORY; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_SET_NOT_TUPLE; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_SET_LOW_INDEX; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_SET_HIGH_INDEX; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_CALL_NOT_CLOSURE; Reg scratch_reg]))
-      (to_asm (native_call (Label "?error") [Const err_CALL_ARITY_ERR; Reg scratch_reg]))
-  in
-  match anfed with
-  | AProgram (body, _) ->
-      (* $heap and $size are mock parameter names, just so that compile_fun knows our_code_starts_here takes in 2 parameters *)
-      let prologue, comp_main, epilogue =
-        compile_fun "?our_code_starts_here" ["$heap"; "$size"] body env
-      in
-      let heap_start =
-        [ ILineComment "heap start";
-          IInstrComment
-            ( IMov (Sized (QWORD_PTR, Reg heap_reg), Reg (List.nth first_six_args_registers 0)),
-              "Load heap_reg with our argument, the heap pointer" );
-          IInstrComment
-            ( IAdd (Sized (QWORD_PTR, Reg heap_reg), Const 15L),
-              "Align it to the nearest multiple of 16" );
-          IMov (Reg scratch_reg, HexConst 0xFFFFFFFFFFFFFFF0L);
-          IInstrComment
-            ( IAnd (Sized (QWORD_PTR, Reg heap_reg), Reg scratch_reg),
-              "by adding no more than 15 to it" ) ]
-      in
-      let set_stack_bottom =
-        [ILabel "?our_code_starts_here"; IMov (Reg R12, Reg RDI)]
-        @ native_call (Label "?set_stack_bottom") [Reg RBP]
-        @ [IMov (Reg RDI, Reg R12)]
-      in
-      let main = prologue @ set_stack_bottom @ heap_start @ comp_main @ epilogue in
-      sprintf "%s%s%s\n" prelude (to_asm main) suffix
+let pick_alloc_strategy (strat : alloc_strategy) =
+  match strat with
+  | Naive -> naive_stack_allocation
+  | Register -> register_allocation
 ;;
 
 let run_if should_run f =
@@ -1068,23 +867,17 @@ let run_if should_run f =
     no_op_phase
 ;;
 
-let pick_alloc_strategy (strat : alloc_strategy) =
-  match strat with
-  | Naive -> naive_stack_allocation
-  | Register -> register_allocation
-;;
-
 let compile_to_string
     ?(no_builtins = false)
     (alloc_strat : alloc_strategy)
     (prog : sourcespan program pipeline) : string pipeline =
   prog
-  |> add_err_phase well_formed is_well_formed
-  |> run_if (not no_builtins) (add_phase add_natives add_native_lambdas)
-  |> add_phase desugared desugar
+  |> run_if (not no_builtins) (add_phase add_natives add_built_ins)
+  |> add_err_phase well_formed Well_formed.is_well_formed
+  |> add_phase desugared Desugar.desugar
   |> add_phase tagged tag
-  |> add_phase renamed rename_and_tag
-  |> add_phase anfed (fun p -> atag (anf p))
+  |> add_phase renamed Rename.rename
+  |> add_phase anfed (fun p -> atag (Anf.anf p))
   |> add_phase locate_bindings (pick_alloc_strategy alloc_strat)
   |> add_phase result compile_prog
 ;;

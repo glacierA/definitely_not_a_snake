@@ -16,7 +16,6 @@ type sourcespan = Lexing.position * Lexing.position
 type prim1 =
   | Add1
   | Sub1
-  | Print
   | IsBool
   | IsNum
   | IsTuple
@@ -36,12 +35,31 @@ type prim2 =
   | Eq
   | CheckSize
 
-and 'a bind =
+type cprim2 =
+  | CPlus
+  | CMinus
+  | CTimes
+  | CGreater
+  | CGreaterEq
+  | CLess
+  | CLessEq
+  | CEq
+  | CCheckSize
+
+type shortcircuit =
+  | CAnd
+  | COr
+
+type 'a bind =
   | BBlank of 'a
-  | BName of string * bool * 'a
+  | BName of string * 'a
   | BTuple of 'a bind list * 'a
 
-and 'a binding = 'a bind * 'a expr * 'a
+type alloc_strategy =
+  | Register
+  | Naive
+
+type 'a binding = 'a bind * 'a expr * 'a
 
 and call_type =
   | Native
@@ -81,7 +99,8 @@ and 'a cexpr =
   (* compound expressions *)
   | CIf of 'a immexpr * 'a aexpr * 'a aexpr * 'a
   | CPrim1 of prim1 * 'a immexpr * 'a
-  | CPrim2 of prim2 * 'a immexpr * 'a immexpr * 'a
+  | CPrim2 of cprim2 * 'a immexpr * 'a immexpr * 'a
+  | CShortCircuit of shortcircuit * 'a immexpr * 'a aexpr * 'a
   | CApp of 'a immexpr * 'a immexpr list * call_type * 'a
   | CImmExpr of 'a immexpr (* for when you just need an immediate value *)
   | CTuple of 'a immexpr list * 'a
@@ -98,9 +117,20 @@ and 'a aexpr =
 
 and 'a aprogram = AProgram of 'a aexpr * 'a
 
-type alloc_strategy =
-  | Register
-  | Naive
+let prim2_to_cprim2 op =
+  match op with
+  | Plus -> CPlus
+  | Minus -> CMinus
+  | Times -> CTimes
+  | Greater -> CGreater
+  | GreaterEq -> CGreaterEq
+  | Less -> CLess
+  | LessEq -> CLessEq
+  | Eq -> CEq
+  | CheckSize -> CCheckSize
+  | And -> failwith "Cannot convert AND to a cprim2"
+  | Or -> failwith "Cannot convert OR to a cprim2"
+;;
 
 let map_opt f v =
   match v with
@@ -189,9 +219,9 @@ let rec map_tag_E (f : 'a -> 'b) (e : 'a expr) =
 and map_tag_B (f : 'a -> 'b) b =
   match b with
   | BBlank tag -> BBlank (f tag)
-  | BName (x, allow_shadow, ax) ->
+  | BName (x, ax) ->
       let tag_ax = f ax in
-      BName (x, allow_shadow, tag_ax)
+      BName (x, tag_ax)
   | BTuple (binds, t) ->
       let tag_tup = f t in
       BTuple (List.map (map_tag_B f) binds, tag_tup)
@@ -267,7 +297,7 @@ and untagE e =
 and untagB b =
   match b with
   | BBlank _ -> BBlank ()
-  | BName (x, allow_shadow, _) -> BName (x, allow_shadow, ())
+  | BName (x, _) -> BName (x, ())
   | BTuple (binds, _) -> BTuple (List.map untagB binds, ())
 
 and untagD d =
@@ -301,6 +331,9 @@ let atag (p : 'a aprogram) : tag aprogram =
     | CPrim2 (op, e1, e2, _) ->
         let prim_tag = tag () in
         CPrim2 (op, helpI e1, helpI e2, prim_tag)
+    | CShortCircuit (op, e1, e2, _) ->
+        let prim_tag = tag () in
+        CShortCircuit (op, helpI e1, helpA e2, prim_tag)
     | CIf (cond, thn, els, _) ->
         let if_tag = tag () in
         CIf (helpI cond, helpA thn, helpA els, if_tag)
@@ -332,3 +365,25 @@ let atag (p : 'a aprogram) : tag aprogram =
   in
   helpP p
 ;;
+(* 
+let get_tag_A (a : tag aexpr) =
+  match a with
+  | ASeq (_, _, t) -> t
+  | ALet (_, _, _, t) -> t
+  | ALetRec (_, _, t) -> t
+  | ACExpr (_, _, t) -> t
+;;
+
+let get_tag_C (a : tag cexpr) =
+  match a with
+    | CIf of 'a immexpr * 'a aexpr * 'a aexpr * 'a
+    | CPrim1 of prim1 * 'a immexpr * 'a
+    | CPrim2 of cprim2 * 'a immexpr * 'a immexpr * 'a
+    | CShortCircuit of shortcircuit * 'a immexpr * 'a aexpr * 'a
+    | CApp of 'a immexpr * 'a immexpr list * call_type * 'a
+    | CImmExpr of 'a immexpr (* for when you just need an immediate value *)
+    | CTuple of 'a immexpr list * 'a
+    | CGetItem of 'a immexpr * 'a immexpr * 'a
+    | CSetItem of 'a immexpr * 'a immexpr * 'a immexpr * 'a
+    | CLambda of string list * 'a aexpr * 'a
+;; *)

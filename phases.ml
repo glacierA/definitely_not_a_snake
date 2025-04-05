@@ -23,11 +23,11 @@ type phase =
   | Parsed of sourcespan program
   | WellFormed of sourcespan program
   | Renamed of tag program
-  | Desugared of sourcespan program
+  | Desugared of unit program
   | AddedNatives of sourcespan program
   | Tagged of tag program
   | ANFed of tag aprogram
-  | Located of tag aprogram * arg name_envt name_envt
+  | Located of tag aprogram * arg name_envt tag_envt
   | Result of string
 
 (* These functions simply apply a phase constructor, because OCaml
@@ -138,15 +138,13 @@ let print_trace (trace : phase list) : string list =
     | ANFed p -> string_of_aprogram_with 1000 (fun tag -> sprintf "@%d" tag) p
     | Located (p, e) ->
         string_of_aprogram_with 1000 (fun tag -> sprintf "@%d" tag) p
-        ^ "\nEnvs:\n"
-        ^ ExtString.String.join "\n"
-            (List.map
-               (fun (name, env) ->
-                 name
-                 ^ ":\n\t"
-                 ^ ExtString.String.join "\n\t"
-                     (List.map (fun (name, arg) -> name ^ "=>" ^ arg_to_asm arg) env) )
-               e )
+        ^ "\nEnv:\n\t"
+        ^ List.fold_left ( ^ ) ""
+            (intersperse
+               (List.map
+                  (fun (name, arg) -> name ^ "=>" ^ arg_to_asm arg)
+                  (List.concat (List.map snd e)) )
+               "\n\t" )
     | Result s -> s
   in
   List.mapi

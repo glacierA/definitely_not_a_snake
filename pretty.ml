@@ -13,7 +13,6 @@ let string_of_op1 op =
   match op with
   | Add1 -> "add1"
   | Sub1 -> "sub1"
-  | Print -> "print"
   | PrintStack -> "printStack"
   | Not -> "!"
   | IsNum -> "isnum"
@@ -25,7 +24,6 @@ let name_of_op1 op =
   match op with
   | Add1 -> "Add1"
   | Sub1 -> "Sub1"
-  | Print -> "Print"
   | PrintStack -> "PrintStack"
   | Not -> "Not"
   | IsNum -> "IsNum"
@@ -48,6 +46,25 @@ let string_of_op2 op =
   | CheckSize -> "check_size"
 ;;
 
+let string_of_cop2 op =
+  match op with
+  | CPlus -> "+"
+  | CMinus -> "-"
+  | CTimes -> "*"
+  | CGreater -> ">"
+  | CLess -> "<"
+  | CGreaterEq -> ">="
+  | CLessEq -> "<="
+  | CEq -> "=="
+  | CCheckSize -> "check_size"
+;;
+
+let string_of_shortcircuit op =
+  match op with
+  | CAnd -> "&&"
+  | COr -> "||"
+;;
+
 let name_of_op2 op =
   match op with
   | Plus -> "Plus"
@@ -66,12 +83,7 @@ let name_of_op2 op =
 let rec string_of_bind (b : 'a bind) : string =
   match b with
   | BBlank _ -> "_"
-  | BName (name, allow_shadow, _) ->
-      ( if allow_shadow then
-          "shadow "
-        else
-          "" )
-      ^ name
+  | BName (name, _) -> name
   | BTuple (binds, _) -> "(" ^ ExtString.String.join ", " (List.map string_of_bind binds) ^ ")"
 ;;
 
@@ -95,9 +107,9 @@ and string_of_expr_with (depth : int) (print_a : 'a -> string) (e : 'a expr) : s
     "..."
   else
     match e with
-    | ESeq (e1, e2, a) -> string_of_expr e1 ^ "; " ^ string_of_expr e2
+    | ESeq (e1, e2, _) -> string_of_expr e1 ^ "; " ^ string_of_expr e2
     | ETuple ([e], a) -> "(" ^ string_of_expr e ^ ",)" ^ print_a a
-    | ETuple (exprs, a) -> "(" ^ ExtString.String.join ", " (List.map string_of_expr exprs) ^ ")"
+    | ETuple (exprs, _) -> "(" ^ ExtString.String.join ", " (List.map string_of_expr exprs) ^ ")"
     | EGetItem (e, idx, a) -> sprintf "%s[%s]%s" (string_of_expr e) (string_of_expr idx) (print_a a)
     | ESetItem (e, idx, newval, a) ->
         sprintf "%s[%s] := %s %s" (string_of_expr e) (string_of_expr idx) (string_of_expr newval)
@@ -203,8 +215,11 @@ and string_of_cexpr_with (depth : int) (print_a : 'a -> string) (c : 'a cexpr) :
           (string_of_immexpr newval) (print_a a)
     | CPrim1 (op, e, a) -> sprintf "%s(%s)%s" (string_of_op1 op) (string_of_immexpr e) (print_a a)
     | CPrim2 (op, left, right, a) ->
-        sprintf "(%s %s %s)%s" (string_of_immexpr left) (string_of_op2 op) (string_of_immexpr right)
-          (print_a a)
+        sprintf "(%s %s %s)%s" (string_of_immexpr left) (string_of_cop2 op)
+          (string_of_immexpr right) (print_a a)
+    | CShortCircuit (op, left, right, a) ->
+        sprintf "(%s %s %s)%s" (string_of_immexpr left) (string_of_shortcircuit op)
+          (string_of_aexpr right) (print_a a)
     | CIf (cond, thn, els, a) ->
         sprintf "(if %s: %s else: %s)%s" (string_of_immexpr cond) (string_of_aexpr thn)
           (string_of_aexpr els) (print_a a)
@@ -296,8 +311,7 @@ let rec format_bind (fmt : Format.formatter) (print_a : 'a -> string) (b : 'a bi
   | BBlank a ->
       pp_print_string fmt "#BLANK# : ";
       pp_print_string fmt (maybe_angle (print_a a))
-  | BName (x, allow_shadow, a) ->
-      if allow_shadow then pp_print_string fmt "shadow ";
+  | BName (x, a) ->
       pp_print_string fmt x;
       pp_print_string fmt (maybe_angle (print_a a))
   | BTuple (binds, a) ->
@@ -447,7 +461,7 @@ let format_declgroup (fmt : Format.formatter) (print_a : 'a -> string) (d : 'a d
 
 let format_program (fmt : Format.formatter) (print_a : 'a -> string) (p : 'a program) : unit =
   match p with
-  | Program (decls, body, a) ->
+  | Program (decls, body, _) ->
       print_list fmt
         (fun fmt -> format_declgroup fmt print_a)
         decls

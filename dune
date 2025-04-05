@@ -1,16 +1,22 @@
 (library
  (name racer_impl)
  (modules
+  anf
   assembly
   compile
+  constants
+  desugar
   errors
   exprs
+  graph
   phases
   pretty
+  rename
   runner
   lexer
   parser
-  graph)
+  well_formed
+  utils)
  (libraries ounit2 extlib unix)
  (wrapped false))
 
