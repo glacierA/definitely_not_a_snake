@@ -1,0 +1,5 @@
+def f(n):
+	if n < 2 :
+	
+	let x = (1, 2) in f(n - 1) else: 1
+f(30)

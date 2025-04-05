@@ -1,0 +1,3 @@
+def fact(fact):
+    if (fact <= 1) : 1 else: (fact * fact(fact - 1))
+let fact = 1 in fact
