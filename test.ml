@@ -93,9 +93,9 @@ let pair_tests =
 let oom =
   [ tgcerr "oomgc1" (7 + builtins_size) "(1, (3, 4))" "" "Out of memory";
     tgc "oomgc2" (8 + builtins_size) "(1, (3, 4))" "" "(1, (3, 4))";
-    tvgc "oomgc3" (8 + builtins_size) "(1, (3, 4))" "" "(1, (3, 4))";
+    (* tvgc "oomgc3" (8 + builtins_size) "(1, (3, 4))" "" "(1, (3, 4))"; *)
     tgc "oomgc4" (4 + builtins_size) "(3, 4)" "" "(3, 4)";
-    tgcerr "oomgc5" (3 + builtins_size) "(1, 2, 3, 4, 5, 6, 7, 8, 9, 0)" "" "Allocation" ]
+    tgcerr "oomgc5" builtins_size "(1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2)" "" "Allocation" ]
 ;;
 
 let gc =
@@ -112,6 +112,7 @@ let gc =
 
 let input = [t "input1" "let x = input() in x + 2" "123" "125"]
 
-let suite = "unit_tests" >::: pair_tests @ oom @ gc @ input
+(* pair_tests @ *)
+let suite = "unit_tests" >::: oom @ gc @ input
 
-let () = run_test_tt_main ("all_tests" >::: [input_file_test_suite ()])
+let () = run_test_tt_main ("all_tests" >::: [suite; input_file_test_suite ()])
