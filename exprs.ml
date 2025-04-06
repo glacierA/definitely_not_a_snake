@@ -365,25 +365,31 @@ let atag (p : 'a aprogram) : tag aprogram =
   in
   helpP p
 ;;
-(* 
-let get_tag_A (a : tag aexpr) =
+
+let rec get_metadata_A (a : 'a aexpr) =
   match a with
   | ASeq (_, _, t) -> t
   | ALet (_, _, _, t) -> t
   | ALetRec (_, _, t) -> t
-  | ACExpr (_, _, t) -> t
-;;
+  | ACExpr cexpr -> get_metadata_C cexpr
 
-let get_tag_C (a : tag cexpr) =
-  match a with
-    | CIf of 'a immexpr * 'a aexpr * 'a aexpr * 'a
-    | CPrim1 of prim1 * 'a immexpr * 'a
-    | CPrim2 of cprim2 * 'a immexpr * 'a immexpr * 'a
-    | CShortCircuit of shortcircuit * 'a immexpr * 'a aexpr * 'a
-    | CApp of 'a immexpr * 'a immexpr list * call_type * 'a
-    | CImmExpr of 'a immexpr (* for when you just need an immediate value *)
-    | CTuple of 'a immexpr list * 'a
-    | CGetItem of 'a immexpr * 'a immexpr * 'a
-    | CSetItem of 'a immexpr * 'a immexpr * 'a immexpr * 'a
-    | CLambda of string list * 'a aexpr * 'a
-;; *)
+and get_metadata_C (c : 'a cexpr) =
+  match c with
+  | CIf (_, _, _, t) -> t
+  | CPrim1 (_, _, t) -> t
+  | CPrim2 (_, _, _, t) -> t
+  | CShortCircuit (_, _, _, t) -> t
+  | CApp (_, _, _, t) -> t
+  | CImmExpr immexpr -> get_metadata_I immexpr
+  | CTuple (_, t) -> t
+  | CGetItem (_, _, t) -> t
+  | CSetItem (_, _, _, t) -> t
+  | CLambda (_, _, t) -> t
+
+and get_metadata_I (i : 'a immexpr) =
+  match i with
+  | ImmBool (_, t) -> t
+  | ImmId (_, t) -> t
+  | ImmNil t -> t
+  | ImmNum (_, t) -> t
+;;

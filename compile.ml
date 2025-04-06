@@ -68,33 +68,39 @@ let rec deepest_stack e (env : arg name_envt tag_envt) (current_env : tag) =
 ;;
 
 let rec free_varsA (name_env : unit name_envt) e : string list =
-  match e with
-  | ASeq (cexpr, aexpr, _) -> free_varsC name_env cexpr @ free_varsA name_env aexpr
-  | ALet (name, value, body, _) ->
-      free_varsC name_env value @ free_varsA ((name, ()) :: name_env) body
-  | ALetRec (bindings, body, _) ->
-      let fun_names, exprs = List.split bindings in
-      let env_mappings = List.map (fun name -> (name, ())) fun_names in
-      let binding_free_vars = List.map (free_varsC (env_mappings @ name_env)) exprs in
-      List.concat binding_free_vars @ free_varsA (env_mappings @ name_env) body
-  | ACExpr cexpr -> free_varsC name_env cexpr
+  let unsorted_vars =
+    match e with
+    | ASeq (cexpr, aexpr, _) -> free_varsC name_env cexpr @ free_varsA name_env aexpr
+    | ALet (name, value, body, _) ->
+        free_varsC name_env value @ free_varsA ((name, ()) :: name_env) body
+    | ALetRec (bindings, body, _) ->
+        let fun_names, exprs = List.split bindings in
+        let env_mappings = List.map (fun name -> (name, ())) fun_names in
+        let binding_free_vars = List.map (free_varsC (env_mappings @ name_env)) exprs in
+        List.concat binding_free_vars @ free_varsA (env_mappings @ name_env) body
+    | ACExpr cexpr -> free_varsC name_env cexpr
+  in
+  List.sort_uniq compare unsorted_vars
 
 and free_varsC name_env e : string list =
   let helpI = free_varsI name_env in
-  match e with
-  | CIf (c, t, f, _) -> helpI c @ free_varsA name_env t @ free_varsA name_env f
-  | CPrim1 (_, i, _) -> helpI i
-  | CPrim2 (_, i1, i2, _) -> helpI i1 @ helpI i2
-  | CShortCircuit (_, left, right, _) -> helpI left @ free_varsA name_env right
-  | CApp (func, args, _, _) -> helpI func @ List.concat (List.map helpI args)
-  | CTuple (vals, _) -> List.concat (List.map helpI vals)
-  | CGetItem (t, idx, _) -> helpI t @ helpI idx
-  | CSetItem (t, idx, v, _) -> helpI t @ helpI idx @ helpI v
-  | CLambda (args, body, _) ->
-      let env_mappings = List.map (fun name -> (name, ())) args in
-      let new_env = env_mappings @ name_env in
-      free_varsA new_env body
-  | CImmExpr i -> helpI i
+  let unsorted_vars =
+    match e with
+    | CIf (c, t, f, _) -> helpI c @ free_varsA name_env t @ free_varsA name_env f
+    | CPrim1 (_, i, _) -> helpI i
+    | CPrim2 (_, i1, i2, _) -> helpI i1 @ helpI i2
+    | CShortCircuit (_, left, right, _) -> helpI left @ free_varsA name_env right
+    | CApp (func, args, _, _) -> helpI func @ List.concat (List.map helpI args)
+    | CTuple (vals, _) -> List.concat (List.map helpI vals)
+    | CGetItem (t, idx, _) -> helpI t @ helpI idx
+    | CSetItem (t, idx, v, _) -> helpI t @ helpI idx @ helpI v
+    | CLambda (args, body, _) ->
+        let env_mappings = List.map (fun name -> (name, ())) args in
+        let new_env = env_mappings @ name_env in
+        free_varsA new_env body
+    | CImmExpr i -> helpI i
+  in
+  List.sort_uniq compare unsorted_vars
 
 and free_varsI name_env i : string list =
   match i with
@@ -236,7 +242,6 @@ let color_graph (g : grapht) (init_env : arg name_envt) : arg name_envt =
 ;;
 
 let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
-  let cached_prog = free_vars_cache prog in
   let tag_ref next_ref =
     next_ref := !next_ref + 1;
     !next_ref
@@ -254,7 +259,11 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
     let envs_for_tags : arg name_envt tag_envt = List.map get_env_for_tag uniq_tags in
     envs_for_tags
   in
-  let rec stack_allocation_lambda ?name (args : string list) (body : tag aexpr) (lambda_tag : tag) =
+  let rec stack_allocation_lambda
+      ?name
+      (args : string list)
+      (body : (tag * StringSet.t) aexpr)
+      (lambda_tag : tag) =
     let new_next = ref 0 in
     let args, args_offset =
       if Option.is_some name then
@@ -263,22 +272,23 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
         (args, 3)
     in
     let create_bind_for_name name = (name, RegOffset (-tag_ref new_next, RBP)) in
-    let free_vars = free_vars body in
+    let _, free_vars_set = get_metadata_A body in
+    let free_vars = StringSet.elements free_vars_set in
     let arg_binds = List.mapi (fun idx arg -> (arg, RegOffset (args_offset + idx, RBP))) args in
     let free_vars_binds = List.map create_bind_for_name free_vars in
     let arg_env : arg name_envt tag_envt = [(lambda_tag, arg_binds)] in
     let free_var_env : arg name_envt tag_envt = [(lambda_tag, free_vars_binds)] in
     let body_env = stack_allocation_aexpr body new_next lambda_tag in
     arg_env @ free_var_env @ body_env
-  and stack_allocation_cexpr (ce : tag cexpr) (next : int ref) (current_env : tag) :
+  and stack_allocation_cexpr (ce : (tag * StringSet.t) cexpr) (next : int ref) (current_env : tag) :
       arg name_envt tag_envt =
     match ce with
     | CIf (_, thn, els, _) ->
         stack_allocation_aexpr thn next current_env @ stack_allocation_aexpr els next current_env
     | CShortCircuit (_, _, right, _) -> stack_allocation_aexpr right next current_env
-    | CLambda (args, body, new_env_tag) -> stack_allocation_lambda args body new_env_tag
+    | CLambda (args, body, (new_env_tag, _)) -> stack_allocation_lambda args body new_env_tag
     | _ -> []
-  and stack_allocation_aexpr (e : tag aexpr) (next : int ref) (current_env : tag) :
+  and stack_allocation_aexpr (e : (tag * StringSet.t) aexpr) (next : int ref) (current_env : tag) :
       arg name_envt tag_envt =
     match e with
     | ACExpr cexpr -> stack_allocation_cexpr cexpr next current_env
@@ -292,7 +302,7 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
     | ALetRec (bindings, body, _) ->
         let allocate_binding (name, func) =
           match func with
-          | CLambda (args, body, new_env_tag) ->
+          | CLambda (args, body, (new_env_tag, _)) ->
               let name_allocation = [(current_env, [(name, RegOffset (-tag_ref next, RBP))])] in
               let func_allocations = stack_allocation_lambda ~name args body new_env_tag in
               name_allocation @ func_allocations
@@ -302,7 +312,8 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
         let body_allocations = stack_allocation_aexpr body next current_env in
         bindings_allocations @ body_allocations
   in
-  let (AProgram (body, tag)) = prog in
+  let cached_prog = free_vars_cache prog in
+  let (AProgram (body, (tag, _))) = cached_prog in
   let next = ref 0 in
   let unorganized_envs = stack_allocation_aexpr body next tag in
   let unorganized_envs = unorganized_envs @ [(tag, [])] in
@@ -932,7 +943,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
 
 let pick_alloc_strategy (strat : alloc_strategy) =
   match strat with
-  | Naive -> naive_stack_allocation
+  | Naive -> register_allocation
   | Register -> register_allocation
 ;;
 
