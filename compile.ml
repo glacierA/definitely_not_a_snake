@@ -943,7 +943,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
 
 let pick_alloc_strategy (strat : alloc_strategy) =
   match strat with
-  | Naive -> register_allocation
+  | Naive -> naive_stack_allocation
   | Register -> register_allocation
 ;;
 
