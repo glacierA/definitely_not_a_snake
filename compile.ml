@@ -156,6 +156,141 @@ let free_vars_cache (prog : tag aprogram) : (tag * StringSet.t) aprogram =
   AProgram (cacheA body, (t, StringSet.empty))
 ;;
 
+(* The return type is a pair of the aexpr, augmented with (tag, free_vars, live vars), and the Live_out of the following expression. *)
+let live_in_exp (e : (tag * StringSet.t) aexpr) :
+    (tag * StringSet.t * StringSet.t) aexpr * StringSet.t =
+  let get_live_vars metadata =
+    let _, _, live_vars = metadata in
+    live_vars
+  in
+  let combine_live_vars metadata_list =
+    let live_vars_list = List.map get_live_vars metadata_list in
+    List.fold_left StringSet.union StringSet.empty live_vars_list
+  in
+  let rec helpA aexpr : (tag * StringSet.t * StringSet.t) aexpr * StringSet.t =
+    match aexpr with
+    | ALet (name, value, body, (tag, free_vars)) ->
+        let help_c_ed_value, _ = helpC value in
+        let _, free_vars_value, _ = get_metadata_C help_c_ed_value in
+        let helped_a_ed_body, live_out_body = helpA body in
+        let _, free_vars_body, _ = get_metadata_A helped_a_ed_body in
+        let combined_live_vars =
+          List.fold_left StringSet.union StringSet.empty
+            [free_vars_value; free_vars_body; live_out_body]
+        in
+        ( ALet
+            ( name,
+              help_c_ed_value,
+              helped_a_ed_body,
+              (tag, free_vars, StringSet.diff combined_live_vars (StringSet.of_list [name])) ),
+          live_out_body )
+    | ACExpr cexpr ->
+        let stuff, stuff2 = helpC cexpr in
+        (ACExpr stuff, stuff2)
+    | ASeq (fst, snd, (tag, free_vars)) ->
+        let helped_c_fst, _ = helpC fst in
+        let helped_a_snd, live_out_snd = helpA snd in
+        let _, free_vars_fst, _ = get_metadata_C helped_c_fst in
+        let _, free_vars_snd, live_vars_snd = get_metadata_A helped_a_snd in
+        let combined_live_vars =
+          List.fold_left StringSet.union StringSet.empty
+            [free_vars_fst; free_vars_snd; live_vars_snd]
+        in
+        (ASeq (helped_c_fst, helped_a_snd, (tag, free_vars, combined_live_vars)), live_out_snd)
+    | ALetRec (bindings, body, (tag, free_vars)) ->
+        let names, lambdas = List.split bindings in
+        let helped_lambdas, _ = List.split (List.map helpC lambdas) in
+        let new_bindings = List.combine names helped_lambdas in
+        let helped_a_ed_body, live_out_body = helpA body in
+        let live_vars_lambdas = combine_live_vars (List.map get_metadata_C helped_lambdas) in
+        let _, free_vars_body, _ = get_metadata_A helped_a_ed_body in
+        ( ALetRec
+            ( new_bindings,
+              helped_a_ed_body,
+              (tag, free_vars, StringSet.union live_vars_lambdas free_vars_body) ),
+          live_out_body )
+  and helpC cexpr : (tag * StringSet.t * StringSet.t) cexpr * StringSet.t =
+    match cexpr with
+    | CIf (c, t, f, (tag, free_vars)) ->
+        let cond_imm, _ = helpI c in
+        let thn_a, _ = helpA t in
+        let els_a, _ = helpA f in
+        let live_vars_in_subexprs =
+          combine_live_vars (get_metadata_I cond_imm :: List.map get_metadata_A [thn_a; els_a])
+        in
+        let live_in = StringSet.union free_vars live_vars_in_subexprs in
+        (CIf (cond_imm, thn_a, els_a, (tag, free_vars, live_in)), StringSet.empty)
+    | CLambda (args, body, (tag, free_vars)) ->
+        let body_a, _ = helpA body in
+        let _, _, live_vars_body = get_metadata_A body_a in
+        let live_in = StringSet.union free_vars live_vars_body in
+        (CLambda (args, body_a, (tag, free_vars, live_in)), StringSet.empty)
+    | CPrim1 (op, i, (tag, free_vars)) ->
+        let imm, _ = helpI i in
+        let _, _, imm_live_in = get_metadata_I imm in
+        let live_in = StringSet.union free_vars imm_live_in in
+        (CPrim1 (op, imm, (tag, free_vars, live_in)), StringSet.empty)
+    | CPrim2 (op, i1, i2, (tag, free_vars)) ->
+        let imm1, _ = helpI i1 in
+        let imm2, _ = helpI i2 in
+        let live_in_imms = combine_live_vars (List.map get_metadata_I [imm1; imm2]) in
+        let live_in = StringSet.union free_vars live_in_imms in
+        (CPrim2 (op, imm1, imm2, (tag, free_vars, live_in)), StringSet.empty)
+    | CShortCircuit (op, left, right, (tag, free_vars)) ->
+        let left_imm, _ = helpI left in
+        let right_a, _ = helpA right in
+        let live_vars_in_subexprs =
+          combine_live_vars [get_metadata_I left_imm; get_metadata_A right_a]
+        in
+        let live_in = StringSet.union free_vars live_vars_in_subexprs in
+        (CShortCircuit (op, left_imm, right_a, (tag, free_vars, live_in)), StringSet.empty)
+    | CApp (func, args, call_type, (tag, free_vars)) ->
+        let func_imm, _ = helpI func in
+        let arg_pairs = List.map helpI args in
+        let arg_imms, _ = List.split arg_pairs in
+        let live_var_imms = combine_live_vars (List.map get_metadata_I (func_imm :: arg_imms)) in
+        let live_in = StringSet.union free_vars live_var_imms in
+        (CApp (func_imm, arg_imms, call_type, (tag, free_vars, live_in)), StringSet.empty)
+    | CTuple (vals, (tag, free_vars)) ->
+        let val_pairs = List.map helpI vals in
+        let val_imms, _ = List.split val_pairs in
+        let live_var_imms = combine_live_vars (List.map get_metadata_I val_imms) in
+        let live_in = StringSet.union free_vars live_var_imms in
+        (CTuple (val_imms, (tag, free_vars, live_in)), StringSet.empty)
+    | CGetItem (t, idx, (tag, free_vars)) ->
+        let tuple_imm, _ = helpI t in
+        let idx_imm, _ = helpI idx in
+        let live_in_imms = combine_live_vars (List.map get_metadata_I [tuple_imm; idx_imm]) in
+        let live_in = StringSet.union free_vars live_in_imms in
+        (CGetItem (tuple_imm, idx_imm, (tag, free_vars, live_in)), StringSet.empty)
+    | CSetItem (t, idx, v, (tag, free_vars)) ->
+        let tuple_imm, _ = helpI t in
+        let idx_imm, _ = helpI idx in
+        let val_imm, _ = helpI v in
+        let live_in_imms =
+          combine_live_vars (List.map get_metadata_I [tuple_imm; idx_imm; val_imm])
+        in
+        let live_in = StringSet.union free_vars live_in_imms in
+        (CGetItem (tuple_imm, idx_imm, (tag, free_vars, live_in)), StringSet.empty)
+    | CImmExpr i ->
+        let expr, live_out = helpI i in
+        (CImmExpr expr, live_out)
+  and helpI immexpr : (tag * StringSet.t * StringSet.t) immexpr * StringSet.t =
+    let _, free_vars = get_metadata_I immexpr in
+    let live_in = free_vars in
+    (*There is no live out for immexprs so live in is just the free vars*)
+    match immexpr with
+    | ImmNum (num, (tag, free_vars)) -> (ImmNum (num, (tag, free_vars, live_in)), StringSet.empty)
+    | ImmBool (value, (tag, free_vars)) ->
+        (ImmBool (value, (tag, free_vars, live_in)), StringSet.empty)
+    | ImmNil (tag, free_vars) -> (ImmNil (tag, free_vars, live_in), StringSet.empty)
+    | ImmId (id, (tag, free_vars)) -> (ImmId (id, (tag, free_vars, live_in)), StringSet.empty)
+  in
+  helpA e
+;;
+
+let live_in_prog p = live_in_exp p
+
 (* The aprogram cannot be retagged after this. *)
 let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
   let tag_ref next_ref =
