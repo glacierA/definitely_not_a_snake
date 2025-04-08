@@ -289,7 +289,7 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
   helpA e
 ;;
 
-let live_in_prog p = live_in_exp p
+let live_in_prog p = fst (live_in_exp p)
 
 (* The aprogram cannot be retagged after this. *)
 let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
@@ -367,9 +367,39 @@ let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt 
 ;;
 
 (* IMPLEMENT THE BELOW *)
-
-let interfere (e : StringSet.t aexpr) (live : StringSet.t) : grapht =
-  raise (NotYetImplemented "Generate interference graphs from expressions for racer")
+(* tree-fold that looks at the live set at each expression
+connects live variables in the same live set to produce the interference graph, 
+or something like that *)
+let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
+  let rec helpA a g : grapht =
+    let add_nodes g (nodes : string list) = List.fold_left add_node g nodes in
+    let add_edges_one_to_many g v1 loV = List.fold_left (fun g v2 -> add_edge g v1 v2) g loV in
+    match a with
+    | ACExpr cexpr -> helpC cexpr g
+    | ASeq (_, next, (_, _, _)) ->
+        let _, _, live_in_snd = get_metadata_A next in
+        let live_in_snd = StringSet.elements live_in_snd in
+        let g = List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_snd) g live_in_snd in
+        helpA next g
+    | ALet (name, _, next, (_, _, _)) ->
+        let _, _, live_in_body = get_metadata_A next in
+        let live_in_body = StringSet.elements live_in_body in
+        let g = add_nodes g (name :: live_in_body) in
+        let g = add_edges_one_to_many g name live_in_body in
+        let g =
+          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_body) g live_in_body
+        in
+        helpA next g
+    | ALetRec _ -> failwith "do me later"
+  (* the live set doesn't change except for the following cexpr cases (?)  *)
+  and helpC c g : grapht =
+    match c with
+    | CIf (_, thn, els, (_, _, _)) -> helpA els (helpA thn g)
+    | CShortCircuit (_, _, next, (_, _, _)) -> helpA next g
+    | CLambda (_, _, _) -> failwith "do me later"
+    | _ -> g
+  in
+  helpA e Graph.empty
 ;;
 
 let color_graph (g : grapht) (init_env : arg name_envt) : arg name_envt =

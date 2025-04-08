@@ -48,3 +48,6 @@ let string_of_graph (g : grapht) : string =
   ExtString.String.join "\n"
     (List.map (fun k -> sprintf "%s: %s" k (string_of_neighbors k)) (get_vertices g))
 ;;
+(* 
+let combine (g1: grapht) (g2: grapht) : grapht = 
+  let new_graph =  *)
