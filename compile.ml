@@ -381,7 +381,8 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
     let add_edges_one_to_many g v1 loV = List.fold_left (fun g v2 -> add_edge g v1 v2) g loV in
     match a with
     | ACExpr cexpr -> helpC cexpr g
-    | ASeq (_, next, (_, _, _)) ->
+    | ASeq (before, next, (_, _, _)) ->
+        let g = helpC before g in
         let _, _, live_in_snd = get_metadata_A next in
         let live_in_snd = StringSet.elements live_in_snd in
         let g = List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_snd) g live_in_snd in
