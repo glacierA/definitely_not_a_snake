@@ -391,7 +391,6 @@ let color_graph (g : grapht) (init_env : arg name_envt) : arg name_envt =
           do_coloring rest ((first, min_color) :: colors_so_far) all_colors
   in
   let color_to_arg color =
-    let usable_registers = [R10; R12; R13; R14; RBX] in
     if color < List.length usable_registers then
       Reg (List.nth usable_registers color)
     else
@@ -621,6 +620,10 @@ let jump_not_bool = jump_not_type bool_tag_mask bool_tag
 let jump_not_tuple = jump_not_type tuple_tag_mask tuple_tag
 
 let jump_not_func = jump_not_type closure_tag_mask closure_tag
+
+let preserve_temp_registers = List.map (fun reg -> IPush (Reg reg)) usable_registers
+
+let cleanup_temp_registers = List.map (fun reg -> IPop (Reg reg)) (List.rev usable_registers)
 
 (* assumes the heap pointer is the .... *)
 
@@ -939,7 +942,9 @@ and setup_func_args (args : arg list) (call_type : call_type) =
 
 and compile_native_fun (name : string) (args : arg list) =
   let args_setup, number_args = setup_func_args args Native in
-  args_setup @ [ICall (Label name); IAdd (Reg RSP, Const (Int64.of_int (8 * number_args)))]
+  preserve_temp_registers @ args_setup
+  @ [ICall (Label name); IAdd (Reg RSP, Const (Int64.of_int (8 * number_args)))]
+  @ cleanup_temp_registers
 
 and compile_snake_fun (func : tag immexpr) (args : arg list) env current_env =
   let closure_imm = compile_imm func env current_env in
@@ -954,11 +959,12 @@ and compile_snake_fun (func : tag immexpr) (args : arg list) env current_env =
       ICmp (Reg RAX, Reg scratch_reg);
       IJne (Label err_CALL_ARITY_ERR) ]
   in
-  check_closure @ arity_check @ args_setup
+  check_closure @ arity_check @ preserve_temp_registers @ args_setup
   @ [ IMov (Reg RAX, closure_imm);
       IAdd (Reg RAX, Const 3L);
       ICall (RegOffset (0, RAX));
       IAdd (Reg RSP, Const (Int64.of_int (8 * number_args_pushed))) ]
+  @ cleanup_temp_registers
 
 and compile_tuple (elements : tag immexpr list) env tag =
   let size = List.length elements in

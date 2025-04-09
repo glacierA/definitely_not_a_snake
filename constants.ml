@@ -30,6 +30,8 @@ let closure_tag_mask = 0x0000000000000007L
 
 let first_six_args_registers = [RDI; RSI; RDX; RCX; R8; R9]
 
+let usable_registers = [R10; R12; R13; R14; RBX]
+
 let first_function_arg = RegOffset (2, RBP)
 
 let heap_reg = R15
