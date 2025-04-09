@@ -66,3 +66,7 @@ let string_of_graph (g : grapht) : string =
   ExtString.String.join "\n"
     (List.map (fun k -> sprintf "%s: %s" k (string_of_neighbors k)) (get_vertices g))
 ;;
+
+let add_edges_one_to_many g v1 loV = List.fold_left (fun g v2 -> add_edge g v1 v2) g loV
+
+let add_nodes g (nodes : string list) = List.fold_left add_node g nodes

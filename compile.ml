@@ -304,9 +304,11 @@ connects live variables in the same live set to produce the interference graph,
 or something like that *)
 let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : StringSet.t) : grapht
     =
+  let add_nodes g (nodes : string list) = List.fold_left add_node g nodes in
   let rec helpA a g : grapht =
-    let add_nodes g (nodes : string list) = List.fold_left add_node g nodes in
-    let add_edges_one_to_many g v1 loV = List.fold_left (fun g v2 -> add_edge g v1 v2) g loV in
+    let _, _, live_in_data = get_metadata_A a in
+    print_endline "LIVE VARS";
+    List.iter print_endline live_in_data;
     match a with
     | ACExpr cexpr -> helpC cexpr g
     | ASeq (before, next, (_, _, _)) ->
@@ -333,7 +335,7 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
     match c with
     | CIf (_, thn, els, (_, _, _)) -> helpA els (helpA thn g)
     | CShortCircuit (_, _, next, (_, _, _)) -> helpA next g
-    (* | CLambda (_, _, (tag, free_vars, _)) -> failwith "do me later" *)
+    (* | CLambda (_, _, (_, free_vars, _)) -> g *)
     | _ -> g
   in
   helpA e Graph.empty
