@@ -1,3 +1,0 @@
-let b = 5 in
-let a = (lambda (x): let z = x + 3 in z + 5) in
-a(b)

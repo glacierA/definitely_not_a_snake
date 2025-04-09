@@ -398,6 +398,8 @@ let color_graph (g : grapht) (init_env : arg name_envt) : arg name_envt =
       RegOffset (-offset, RBP)
   in
   let worklist = initialize_worklist g in
+  print_endline "COLORING WORKLIST: ";
+  List.iter print_endline worklist;
   let coloring = do_coloring worklist [] IntSet.empty in
   let names, colors = List.split coloring in
   let args = List.map color_to_arg colors in
