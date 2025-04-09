@@ -168,13 +168,13 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
     let live_vars_list = List.map get_live_vars metadata_list in
     List.fold_left StringSet.union StringSet.empty live_vars_list
   in
-  let rec helpA aexpr : (tag * StringSet.t * StringSet.t) aexpr * StringSet.t =
+  let rec helpA aexpr live_out : (tag * StringSet.t * StringSet.t) aexpr * StringSet.t =
     match aexpr with
     | ALet (name, value, body, (tag, free_vars)) ->
-        let help_c_ed_value, _ = helpC value in
+        let helped_a_ed_body, live_out_body = helpA body live_out in
+        let _, free_vars_body, live_in_body = get_metadata_A helped_a_ed_body in
+        let help_c_ed_value, _ = helpC value live_in_body in
         let _, free_vars_value, _ = get_metadata_C help_c_ed_value in
-        let helped_a_ed_body, live_out_body = helpA body in
-        let _, free_vars_body, _ = get_metadata_A helped_a_ed_body in
         let combined_live_vars =
           List.fold_left StringSet.union StringSet.empty
             [free_vars_value; free_vars_body; live_out_body]
@@ -184,33 +184,36 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
               help_c_ed_value,
               helped_a_ed_body,
               (tag, free_vars, StringSet.diff combined_live_vars (StringSet.of_list [name])) ),
-          live_out_body )
+          live_in_body )
     | ACExpr cexpr ->
-        let stuff, stuff2 = helpC cexpr in
+        let stuff, stuff2 = helpC cexpr live_out in
         (ACExpr stuff, stuff2)
     | ASeq (fst, snd, (tag, free_vars)) ->
-        let helped_c_fst, _ = helpC fst in
-        let helped_a_snd, live_out_snd = helpA snd in
-        let _, free_vars_fst, _ = get_metadata_C helped_c_fst in
+        let helped_a_snd, live_out_snd = helpA snd live_out in
         let _, free_vars_snd, live_vars_snd = get_metadata_A helped_a_snd in
+        let helped_c_fst, _ = helpC fst live_vars_snd in
+        let _, free_vars_fst, _ = get_metadata_C helped_c_fst in
         let combined_live_vars =
           List.fold_left StringSet.union StringSet.empty
             [free_vars_fst; free_vars_snd; live_vars_snd]
         in
-        (ASeq (helped_c_fst, helped_a_snd, (tag, free_vars, combined_live_vars)), live_out_snd)
+        (ASeq (helped_c_fst, helped_a_snd, (tag, free_vars, combined_live_vars)), live_vars_snd)
     | ALetRec (bindings, body, (tag, free_vars)) ->
+        let helpC c = helpC c live_out in
         let names, lambdas = List.split bindings in
         let helped_lambdas, _ = List.split (List.map helpC lambdas) in
         let new_bindings = List.combine names helped_lambdas in
-        let helped_a_ed_body, live_out_body = helpA body in
+        let helped_a_ed_body, _ = helpA body live_out in
         let live_vars_lambdas = combine_live_vars (List.map get_metadata_C helped_lambdas) in
-        let _, free_vars_body, _ = get_metadata_A helped_a_ed_body in
+        let _, free_vars_body, live_in_body = get_metadata_A helped_a_ed_body in
         ( ALetRec
             ( new_bindings,
               helped_a_ed_body,
               (tag, free_vars, StringSet.union live_vars_lambdas free_vars_body) ),
-          live_out_body )
-  and helpC cexpr : (tag * StringSet.t * StringSet.t) cexpr * StringSet.t =
+          live_in_body )
+  and helpC cexpr live_out : (tag * StringSet.t * StringSet.t) cexpr * StringSet.t =
+    let helpA a = helpA a live_out in
+    let helpI i = helpI i live_out in
     match cexpr with
     | CIf (c, t, f, (tag, free_vars)) ->
         let cond_imm, _ = helpI c in
@@ -276,18 +279,17 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
     | CImmExpr i ->
         let expr, live_out = helpI i in
         (CImmExpr expr, live_out)
-  and helpI immexpr : (tag * StringSet.t * StringSet.t) immexpr * StringSet.t =
+  and helpI immexpr live_out : (tag * StringSet.t * StringSet.t) immexpr * StringSet.t =
     let _, free_vars = get_metadata_I immexpr in
     let live_in = free_vars in
     (*There is no live out for immexprs so live in is just the free vars*)
     match immexpr with
-    | ImmNum (num, (tag, free_vars)) -> (ImmNum (num, (tag, free_vars, live_in)), StringSet.empty)
-    | ImmBool (value, (tag, free_vars)) ->
-        (ImmBool (value, (tag, free_vars, live_in)), StringSet.empty)
-    | ImmNil (tag, free_vars) -> (ImmNil (tag, free_vars, live_in), StringSet.empty)
-    | ImmId (id, (tag, free_vars)) -> (ImmId (id, (tag, free_vars, live_in)), StringSet.empty)
+    | ImmNum (num, (tag, free_vars)) -> (ImmNum (num, (tag, free_vars, live_in)), live_out)
+    | ImmBool (value, (tag, free_vars)) -> (ImmBool (value, (tag, free_vars, live_in)), live_out)
+    | ImmNil (tag, free_vars) -> (ImmNil (tag, free_vars, live_in), live_out)
+    | ImmId (id, (tag, free_vars)) -> (ImmId (id, (tag, free_vars, live_in)), live_out)
   in
-  helpA e
+  helpA e StringSet.empty
 ;;
 
 let live_in_prog p =
