@@ -7,6 +7,7 @@ open Utils
 open Constants
 open Graph
 module StringSet = Set.Make (String)
+module IntSet = Set.Make (Int)
 
 type 'a name_envt = (string * 'a) list
 
@@ -289,7 +290,11 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
   helpA e
 ;;
 
-let live_in_prog p = fst (live_in_exp p)
+let live_in_prog p =
+  let (AProgram (body, (tag, _))) = p in
+  let bleh = fst (live_in_exp body) in
+  AProgram (bleh, (tag, StringSet.empty, StringSet.empty))
+;;
 
 (* The aprogram cannot be retagged after this. *)
 let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
@@ -403,14 +408,76 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
 ;;
 
 let color_graph (g : grapht) (init_env : arg name_envt) : arg name_envt =
-  raise (NotYetImplemented "Implement graph coloring for racer")
+  let find_lowest_degree_vertex vertices graph =
+    let rec find_lowest_degree_vertex vertices lowest =
+      match vertices with
+      | [] -> lowest
+      | first :: rest ->
+          let first_length = List.length (get_neighbors graph first) in
+          let lowest_length = List.length (get_neighbors graph lowest) in
+          let new_lowest =
+            if first_length < lowest_length then
+              first
+            else
+              lowest
+          in
+          find_lowest_degree_vertex rest new_lowest
+    in
+    match vertices with
+    | [] -> raise (InternalCompilerError "Graph must have at least one vertex")
+    | first :: rest -> find_lowest_degree_vertex rest first
+  in
+  let rec initialize_worklist g =
+    if Graph.is_empty g then
+      []
+    else
+      let vertices = get_vertices g in
+      let lowest = find_lowest_degree_vertex vertices g in
+      let new_graph = remove_vertex g lowest in
+      initialize_worklist new_graph @ [lowest]
+  in
+  let rec do_coloring
+      (worklist : string list)
+      (colors_so_far : int name_envt)
+      (all_colors : IntSet.t) =
+    match worklist with
+    | [] -> colors_so_far
+    | first :: rest ->
+        let neighbors = Graph.find first g in
+        let colored_neighbors =
+          StringSet.filter (fun name -> List.mem_assoc name colors_so_far) neighbors
+        in
+        let colored_neighbors_list = StringSet.elements colored_neighbors in
+        let neighbor_colors =
+          List.map (fun name -> find colors_so_far name) colored_neighbors_list
+        in
+        let neighbor_colors_set = IntSet.of_list neighbor_colors in
+        let unused_colors = IntSet.diff all_colors neighbor_colors_set in
+        if IntSet.is_empty unused_colors then
+          let new_color = IntSet.cardinal all_colors in
+          let new_all_colors = IntSet.add new_color all_colors in
+          do_coloring rest ((first, new_color) :: colors_so_far) new_all_colors
+        else
+          let min_color = IntSet.min_elt unused_colors in
+          do_coloring rest ((first, min_color) :: colors_so_far) all_colors
+  in
+  let color_to_arg color =
+    let usable_registers = [R10; R12; R13; R14; RBX] in
+    if color < List.length usable_registers then
+      Reg (List.nth usable_registers color)
+    else
+      let offset = color - List.length usable_registers + 1 in
+      RegOffset (-offset, RBP)
+  in
+  let worklist = initialize_worklist g in
+  let coloring = do_coloring worklist [] IntSet.empty in
+  let names, colors = List.split coloring in
+  let args = List.map color_to_arg colors in
+  List.combine names args
 ;;
 
 let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag_envt =
-  let tag_ref next_ref =
-    next_ref := !next_ref + 1;
-    !next_ref
-  in
+  (* 
   let merge_envs (envs : arg name_envt tag_envt) : arg name_envt tag_envt =
     let tags = List.map fst envs in
     let uniq_tags = List.sort_uniq compare tags in
@@ -483,7 +550,14 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
   let unorganized_envs = stack_allocation_aexpr body next tag in
   let unorganized_envs = unorganized_envs @ [(tag, [])] in
   let organized_envs = merge_envs unorganized_envs in
-  (prog, organized_envs)
+  (prog, organized_envs) *)
+  let free_vars = free_vars_cache prog in
+  let live_vars = live_in_prog free_vars in
+  let (AProgram (body, (tag, _, _))) = live_vars in
+  let interference_graph = interfere body in
+  let color_graph = color_graph interference_graph [] in
+  let ocsh_env = [(tag, color_graph)] in
+  (prog, ocsh_env)
 ;;
 
 let add_args_to_env (args : string list) (env : arg name_envt) : arg name_envt =

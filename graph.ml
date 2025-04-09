@@ -31,6 +31,24 @@ let add_edge (g : grapht) (n1 : string) (n2 : string) : grapht =
   add_directed_edge g' n2 n1
 ;;
 
+let remove_vertex (g : grapht) (name : string) : grapht =
+  let remove_from_neighbor name neighbor g =
+    if Graph.mem neighbor g then
+      let neighbor_set = Graph.find neighbor g in
+      let new_neighbor_set = StringSet.remove name neighbor_set in
+      Graph.add neighbor new_neighbor_set (Graph.remove neighbor g)
+    else
+      g
+  in
+  if Graph.mem name g then
+    let edges = Graph.find name g in
+    let graph_without_vertex = Graph.remove name g in
+    let remove_in_neighbor = remove_from_neighbor name in
+    StringSet.fold remove_in_neighbor edges graph_without_vertex
+  else
+    g
+;;
+
 let get_neighbors (g : grapht) (name : string) : string list =
   if Graph.mem name g then
     NeighborSet.fold (fun n ns -> n :: ns) (Graph.find name g) []
@@ -48,6 +66,3 @@ let string_of_graph (g : grapht) : string =
   ExtString.String.join "\n"
     (List.map (fun k -> sprintf "%s: %s" k (string_of_neighbors k)) (get_vertices g))
 ;;
-(* 
-let combine (g1: grapht) (g2: grapht) : grapht = 
-  let new_graph =  *)
