@@ -209,7 +209,11 @@ let rec live_in_exp (e : (tag * StringSet.t) aexpr) :
         ( ALetRec
             ( new_bindings,
               helped_a_ed_body,
-              (tag, free_vars, StringSet.union live_vars_lambdas free_vars_body) ),
+              ( tag,
+                free_vars,
+                StringSet.diff
+                  (StringSet.union live_vars_lambdas free_vars_body)
+                  (StringSet.of_list names) ) ),
           live_in_body )
   and helpC cexpr live_out : (tag * StringSet.t * StringSet.t) cexpr * StringSet.t =
     let helpA a = helpA a live_out in
@@ -333,7 +337,41 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
           List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_body) g live_in_body
         in
         helpA next g
-    | ALetRec _ -> failwith "do me later"
+    | ALetRec (bindings, body, _) ->
+        let names, lambdas = List.split bindings in
+        let lambda_metadata = List.map get_metadata_C lambdas in
+        let lambda_free_vars = List.map (fun (_, frees, _) -> frees) lambda_metadata in
+        let lambda_free_vars = List.fold_left StringSet.union StringSet.empty lambda_free_vars in
+        let _, _, live_in_body = get_metadata_A body in
+        let lambda_frees_and_live_in_body =
+          List.concat (List.map StringSet.elements [lambda_free_vars; live_in_body])
+        in
+        let g = add_nodes g lambda_frees_and_live_in_body in
+        (* names to frees and body *)
+        let g =
+          List.fold_left
+            (fun g x -> add_edges_one_to_many g x lambda_frees_and_live_in_body)
+            g names
+        in
+        (* names to names *)
+        let g = List.fold_left (fun g x -> add_edges_one_to_many g x names) g names in
+        helpA body g
+  (* let _, _, live_in_expr = get_metadata_C expr in
+        let _, _, live_in_body = get_metadata_A next in
+        let live_in_expr = StringSet.diff live_in_expr names_to_ignore in
+        let live_in_expr = StringSet.elements live_in_expr in
+        let live_in_body = StringSet.diff live_in_body names_to_ignore in
+        let live_in_body = StringSet.elements live_in_body in
+        let g = helpC expr g in
+        let g = add_nodes g (name :: (live_in_body @ live_in_expr)) in
+        let g = add_edges_one_to_many g name live_in_body in
+        let g =
+          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_expr) g live_in_expr
+        in
+        let g =
+          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_body) g live_in_body
+        in
+        helpA next g *)
   (* the live set doesn't change except for the following cexpr cases (?)  *)
   and helpC c g : grapht =
     match c with
