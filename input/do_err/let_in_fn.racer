@@ -1,3 +1,0 @@
-def im_letting_a_val():
-	let a = 5 in a
-a

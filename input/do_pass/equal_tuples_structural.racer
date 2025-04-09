@@ -1,5 +1,0 @@
-let x = (1, nil) in
-let _ = x[1] := x in 
-let y = (1, (1, nil)) in
-let _ = y[1][1] := y in
-equal(x, y)

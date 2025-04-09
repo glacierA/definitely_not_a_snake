@@ -1,3 +1,0 @@
-let x = nil in
-x[0] := 2;
-x

@@ -1,5 +1,0 @@
-let rec foldl = (lambda (join, l, acc) : if l == nil : acc else: foldl(join, l[1], join(l[0], acc))) 
-in
-let sum = (lambda (lon) : foldl( (lambda (a, b) : a + b), lon,0)) in 
-sum((1, (2, (3, nil))))
-

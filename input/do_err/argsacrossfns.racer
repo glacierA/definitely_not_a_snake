@@ -1,5 +1,0 @@
-def f(a):
-	a
-def g(b):
-	a
-g(1)

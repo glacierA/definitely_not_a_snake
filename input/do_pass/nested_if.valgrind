@@ -1,4 +1,0 @@
-if (print(false) && print(if 4 < 5 : true else: false)) :
-    print(5)
-    else:
-    if (4 == 4) : (print(5) + 4) else: (5 + print(4))

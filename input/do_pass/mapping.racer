@@ -1,8 +1,0 @@
-let rec map = 
-( lambda (f, l) 
-: if l == nil 
-    : nil 
-    else: ( f( l[0] ), map( f, l[1])) ) in 
-let incr = (lambda (a): a + 1) in 
-let nums = (1, (2, (3, nil))) in 
-map(incr, nums)

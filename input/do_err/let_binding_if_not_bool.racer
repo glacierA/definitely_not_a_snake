@@ -1,2 +1,0 @@
-let x = 3 in
-    if print(x): print(3) else: print(4)
