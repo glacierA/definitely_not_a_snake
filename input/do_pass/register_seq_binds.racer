@@ -1,0 +1,5 @@
+let p = (if (1 + 1) == 2 : let x = 5 in x else: let y = 3 in 2)
+in
+print(p);
+let x = 7 in
+x
