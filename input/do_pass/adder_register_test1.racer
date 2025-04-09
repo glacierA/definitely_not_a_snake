@@ -1,3 +1,0 @@
-let x = 1, y = add1(x) in
-let z = sub1(y) in
-add1(sub1(y))

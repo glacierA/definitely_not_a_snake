@@ -177,7 +177,7 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
         let _, free_vars_value, _ = get_metadata_C help_c_ed_value in
         let combined_live_vars =
           List.fold_left StringSet.union StringSet.empty
-            [free_vars_value; free_vars_body; live_out_body]
+            [free_vars_value; free_vars_body; live_out_body; live_out]
         in
         ( ALet
             ( name,
@@ -392,6 +392,8 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
     | ALet (name, expr, next, (_, _, _)) ->
         let _, _, live_in_body = get_metadata_A next in
         let live_in_body = StringSet.elements live_in_body in
+        print_endline (sprintf "Interference Let: %s" name);
+        List.iter print_endline live_in_body;
         let g = helpC expr g in
         let g = add_nodes g (name :: live_in_body) in
         let g = add_edges_one_to_many g name live_in_body in
