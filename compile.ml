@@ -308,7 +308,7 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
   let rec helpA a g : grapht =
     let _, _, live_in_data = get_metadata_A a in
     print_endline "LIVE VARS";
-    List.iter print_endline live_in_data;
+    Seq.iter print_endline (StringSet.to_seq live_in_data);
     match a with
     | ACExpr cexpr -> helpC cexpr g
     | ASeq (before, next, (_, _, _)) ->
