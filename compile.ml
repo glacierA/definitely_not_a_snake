@@ -11,10 +11,7 @@ module IntSet = Set.Make (Int)
 
 type 'a name_envt = (string * 'a) list
 
-let print_env_names env =
-  print_endline "2evawefvawerfvawefawefvasdfvasdfvasdfvsa";
-  List.iter print_endline (List.map fst env)
-;;
+let print_env_names env = List.iter print_endline (List.map fst env)
 
 let get_env_names env = List.fold_left ( ^ ) "" (List.map string_of_int (List.map fst env))
 
@@ -60,7 +57,11 @@ let rec deepest_stack e (env : arg name_envt tag_envt) (current_env : tag) =
     else
       let env = List.assoc current_env env in
       match
-        try find env name with _ -> failwith (print_env_names env; sprintf "ERR 1: %s" name)
+        try find env name
+        with _ ->
+          failwith
+            ( print_env_names env;
+              sprintf "ERR DEEPEST STACK: %s" name )
       with
       | RegOffset (words, RBP) -> words * -1 (* negative because stack direction *)
       | _ -> 0
@@ -306,9 +307,6 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
     =
   let add_nodes g (nodes : string list) = List.fold_left add_node g nodes in
   let rec helpA a g : grapht =
-    let _, _, live_in_data = get_metadata_A a in
-    print_endline "LIVE VARS";
-    Seq.iter print_endline (StringSet.to_seq live_in_data);
     match a with
     | ACExpr cexpr -> helpC cexpr g
     | ASeq (before, next, (_, _, _)) ->
@@ -319,12 +317,18 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
         let g = List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_snd) g live_in_snd in
         helpA next g
     | ALet (name, expr, next, (_, _, _)) ->
+        let _, _, live_in_expr = get_metadata_C expr in
         let _, _, live_in_body = get_metadata_A next in
+        let live_in_expr = StringSet.diff live_in_expr names_to_ignore in
+        let live_in_expr = StringSet.elements live_in_expr in
         let live_in_body = StringSet.diff live_in_body names_to_ignore in
         let live_in_body = StringSet.elements live_in_body in
         let g = helpC expr g in
-        let g = add_nodes g (name :: live_in_body) in
+        let g = add_nodes g (name :: (live_in_body @ live_in_expr)) in
         let g = add_edges_one_to_many g name live_in_body in
+        let g =
+          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_expr) g live_in_expr
+        in
         let g =
           List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_body) g live_in_body
         in
@@ -466,6 +470,10 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
   let ocsh_env = [(tag, color_graph)] in
   let other_envs = register_allocation_A body in
   let final_env = merge_envs (ocsh_env @ other_envs) in
+  (* let print_env (tag, env) =
+    print_endline (sprintf "Env %d" tag);
+    print_env_names env
+  in *)
   (prog, final_env)
 ;;
 

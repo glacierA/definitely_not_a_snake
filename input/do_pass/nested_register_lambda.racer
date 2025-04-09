@@ -1,0 +1,6 @@
+let x = (lambda (x, y): 
+            let z = (lambda (a): let b = 10 in a + b) in
+            z(x) + z(y)
+            )
+    in
+x(3, 5)
