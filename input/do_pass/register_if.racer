@@ -1,0 +1,4 @@
+if true :
+let x = 5, y = 3 in x * y
+else:
+let x = 3, y = -2 in x * y
