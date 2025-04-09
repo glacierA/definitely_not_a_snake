@@ -675,15 +675,6 @@ and request_heap_size size =
   @ [ IMov (Reg heap_reg, Reg RAX);
       IMov (Reg scratch_reg, qword_const size);
       IAdd (Reg heap_reg, Reg scratch_reg) ]
-(* let verify_size_instr =
-    [ IMov (Reg scratch_reg, Reg heap_end_reg);
-      ISub (Reg scratch_reg, Reg heap_reg);
-      IMov (Reg RAX, qword_const size);
-      ICmp (Reg scratch_reg, Reg RAX);
-      IJl (Label err_OUT_OF_MEMORY) ]
-  in
-  let allocate = [IMov (Reg RAX, Reg heap_reg)] @ add_number_to_register heap_reg size in
-  verify_size_instr @ allocate *)
 
 and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) current_env :
     instruction list =
@@ -1132,9 +1123,8 @@ let compile_prog ((anfed : tag aprogram), (env : arg name_envt tag_envt)) : stri
               "Load heap_reg with our argument, the heap pointer" );
           IInstrComment (IAdd (Reg heap_reg, Const 15L), "Align it to the nearest multiple of 16");
           IInstrComment
-            (IAnd (Reg heap_reg, HexConst 0xFFFFFFFFFFFFFFF0L), "by adding no more than 15 to it");
-          IMov (Reg heap_end_reg, Reg heap_reg);
-          IAdd (Reg heap_end_reg, Reg (List.nth first_six_args_registers 1)) ]
+            (IAnd (Reg heap_reg, HexConst 0xFFFFFFFFFFFFFFF0L), "by adding no more than 15 to it")
+        ]
       in
       let set_stack_bottom =
         [IMov (Reg R12, Reg RDI)]
