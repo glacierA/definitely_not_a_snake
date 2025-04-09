@@ -1,2 +1,2 @@
 let x = 1 in 
-if true : let b = 5 in b else: 1
+if true : let b = 5 in b else: x
