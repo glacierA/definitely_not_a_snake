@@ -179,6 +179,10 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
           List.fold_left StringSet.union StringSet.empty
             [free_vars_value; free_vars_body; live_out_body; live_out]
         in
+        (* if not (StringSet.is_empty live_out) then print_endline (sprintf "LIVE IN LET: %s" name);
+        Seq.iter print_endline (StringSet.to_seq combined_live_vars);
+        if not (StringSet.is_empty live_out) then print_endline (sprintf "LIVE OUT LET: %s" name);
+        Seq.iter print_endline (StringSet.to_seq live_in_body); *)
         ( ALet
             ( name,
               help_c_ed_value,
@@ -223,23 +227,25 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
           combine_live_vars (get_metadata_I cond_imm :: List.map get_metadata_A [thn_a; els_a])
         in
         let live_in = StringSet.union free_vars live_vars_in_subexprs in
-        (CIf (cond_imm, thn_a, els_a, (tag, free_vars, live_in)), StringSet.empty)
+        (* if not (StringSet.is_empty live_in) then print_endline "LIVE IN IF";
+        Seq.iter print_endline (StringSet.to_seq live_in); *)
+        (CIf (cond_imm, thn_a, els_a, (tag, free_vars, live_in)), live_out)
     | CLambda (args, body, (tag, free_vars)) ->
         let body_a, _ = helpA body in
         let _, _, live_vars_body = get_metadata_A body_a in
         let live_in = StringSet.union free_vars live_vars_body in
-        (CLambda (args, body_a, (tag, free_vars, live_in)), StringSet.empty)
+        (CLambda (args, body_a, (tag, free_vars, live_in)), live_out)
     | CPrim1 (op, i, (tag, free_vars)) ->
         let imm, _ = helpI i in
         let _, _, imm_live_in = get_metadata_I imm in
         let live_in = StringSet.union free_vars imm_live_in in
-        (CPrim1 (op, imm, (tag, free_vars, live_in)), StringSet.empty)
+        (CPrim1 (op, imm, (tag, free_vars, live_in)), live_out)
     | CPrim2 (op, i1, i2, (tag, free_vars)) ->
         let imm1, _ = helpI i1 in
         let imm2, _ = helpI i2 in
         let live_in_imms = combine_live_vars (List.map get_metadata_I [imm1; imm2]) in
         let live_in = StringSet.union free_vars live_in_imms in
-        (CPrim2 (op, imm1, imm2, (tag, free_vars, live_in)), StringSet.empty)
+        (CPrim2 (op, imm1, imm2, (tag, free_vars, live_in)), live_out)
     | CShortCircuit (op, left, right, (tag, free_vars)) ->
         let left_imm, _ = helpI left in
         let right_a, _ = helpA right in
@@ -247,26 +253,26 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
           combine_live_vars [get_metadata_I left_imm; get_metadata_A right_a]
         in
         let live_in = StringSet.union free_vars live_vars_in_subexprs in
-        (CShortCircuit (op, left_imm, right_a, (tag, free_vars, live_in)), StringSet.empty)
+        (CShortCircuit (op, left_imm, right_a, (tag, free_vars, live_in)), live_out)
     | CApp (func, args, call_type, (tag, free_vars)) ->
         let func_imm, _ = helpI func in
         let arg_pairs = List.map helpI args in
         let arg_imms, _ = List.split arg_pairs in
         let live_var_imms = combine_live_vars (List.map get_metadata_I (func_imm :: arg_imms)) in
         let live_in = StringSet.union free_vars live_var_imms in
-        (CApp (func_imm, arg_imms, call_type, (tag, free_vars, live_in)), StringSet.empty)
+        (CApp (func_imm, arg_imms, call_type, (tag, free_vars, live_in)), live_out)
     | CTuple (vals, (tag, free_vars)) ->
         let val_pairs = List.map helpI vals in
         let val_imms, _ = List.split val_pairs in
         let live_var_imms = combine_live_vars (List.map get_metadata_I val_imms) in
         let live_in = StringSet.union free_vars live_var_imms in
-        (CTuple (val_imms, (tag, free_vars, live_in)), StringSet.empty)
+        (CTuple (val_imms, (tag, free_vars, live_in)), live_out)
     | CGetItem (t, idx, (tag, free_vars)) ->
         let tuple_imm, _ = helpI t in
         let idx_imm, _ = helpI idx in
         let live_in_imms = combine_live_vars (List.map get_metadata_I [tuple_imm; idx_imm]) in
         let live_in = StringSet.union free_vars live_in_imms in
-        (CGetItem (tuple_imm, idx_imm, (tag, free_vars, live_in)), StringSet.empty)
+        (CGetItem (tuple_imm, idx_imm, (tag, free_vars, live_in)), live_out)
     | CSetItem (t, idx, v, (tag, free_vars)) ->
         let tuple_imm, _ = helpI t in
         let idx_imm, _ = helpI idx in
@@ -275,14 +281,13 @@ let live_in_exp (e : (tag * StringSet.t) aexpr) :
           combine_live_vars (List.map get_metadata_I [tuple_imm; idx_imm; val_imm])
         in
         let live_in = StringSet.union free_vars live_in_imms in
-        (CGetItem (tuple_imm, idx_imm, (tag, free_vars, live_in)), StringSet.empty)
+        (CGetItem (tuple_imm, idx_imm, (tag, free_vars, live_in)), live_out)
     | CImmExpr i ->
         let expr, live_out = helpI i in
         (CImmExpr expr, live_out)
   and helpI immexpr live_out : (tag * StringSet.t * StringSet.t) immexpr * StringSet.t =
     let _, free_vars = get_metadata_I immexpr in
-    let live_in = free_vars in
-    (*There is no live out for immexprs so live in is just the free vars*)
+    let live_in = StringSet.union live_out free_vars in
     match immexpr with
     | ImmNum (num, (tag, free_vars)) -> (ImmNum (num, (tag, free_vars, live_in)), live_out)
     | ImmBool (value, (tag, free_vars)) -> (ImmBool (value, (tag, free_vars, live_in)), live_out)
@@ -392,8 +397,6 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
     | ALet (name, expr, next, (_, _, _)) ->
         let _, _, live_in_body = get_metadata_A next in
         let live_in_body = StringSet.elements live_in_body in
-        print_endline (sprintf "Interference Let: %s" name);
-        List.iter print_endline live_in_body;
         let g = helpC expr g in
         let g = add_nodes g (name :: live_in_body) in
         let g = add_edges_one_to_many g name live_in_body in
