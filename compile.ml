@@ -302,7 +302,8 @@ let live_in_prog p =
 (* tree-fold that looks at the live set at each expression
 connects live variables in the same live set to produce the interference graph, 
 or something like that *)
-let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
+let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : StringSet.t) : grapht
+    =
   let rec helpA a g : grapht =
     let add_nodes g (nodes : string list) = List.fold_left add_node g nodes in
     let add_edges_one_to_many g v1 loV = List.fold_left (fun g v2 -> add_edge g v1 v2) g loV in
@@ -311,11 +312,13 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
     | ASeq (before, next, (_, _, _)) ->
         let g = helpC before g in
         let _, _, live_in_snd = get_metadata_A next in
+        let live_in_snd = StringSet.diff live_in_snd names_to_ignore in
         let live_in_snd = StringSet.elements live_in_snd in
         let g = List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_snd) g live_in_snd in
         helpA next g
     | ALet (name, expr, next, (_, _, _)) ->
         let _, _, live_in_body = get_metadata_A next in
+        let live_in_body = StringSet.diff live_in_body names_to_ignore in
         let live_in_body = StringSet.elements live_in_body in
         let g = helpC expr g in
         let g = add_nodes g (name :: live_in_body) in
@@ -436,7 +439,7 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
     let arg_binds : arg name_envt =
       List.mapi (fun idx arg -> (arg, RegOffset (args_offset + idx, RBP))) args
     in
-    let interference_graph = interfere body in
+    let interference_graph = interfere body (StringSet.of_list args) in
     let color_graph = color_graph interference_graph [] in
     let lambda_env = [(lambda_tag, color_graph @ arg_binds)] in
     let inner_envs = register_allocation_A body in
@@ -458,7 +461,7 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
   let free_vars = free_vars_cache prog in
   let live_vars = live_in_prog free_vars in
   let (AProgram (body, (tag, _, _))) = live_vars in
-  let interference_graph = interfere body in
+  let interference_graph = interfere body StringSet.empty in
   let color_graph = color_graph interference_graph [] in
   let ocsh_env = [(tag, color_graph)] in
   let other_envs = register_allocation_A body in
