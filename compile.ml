@@ -386,9 +386,10 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) : grapht =
         let live_in_snd = StringSet.elements live_in_snd in
         let g = List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_snd) g live_in_snd in
         helpA next g
-    | ALet (name, _, next, (_, _, _)) ->
+    | ALet (name, expr, next, (_, _, _)) ->
         let _, _, live_in_body = get_metadata_A next in
         let live_in_body = StringSet.elements live_in_body in
+        let g = helpC expr g in
         let g = add_nodes g (name :: live_in_body) in
         let g = add_edges_one_to_many g name live_in_body in
         let g =
