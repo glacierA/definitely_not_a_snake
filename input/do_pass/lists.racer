@@ -1,0 +1,28 @@
+def link(first, rest):
+  (first, rest)
+
+and def length(l):
+    if l == nil: 0
+    else:
+        1 + length(l[1])
+
+and def sum(l):
+    if l == nil: 0
+    else:
+        l[0] + sum(l[1])
+
+and def append(l1, l2):
+    if l1 == nil: l2
+    else: (l1[0], append(l1[1], l2))
+
+and def reverse(l):
+  if l == nil: nil
+  else: link(reverse(l[1]), link)
+
+let mylist = link(1, link(2, link(3, nil))) in
+  let mylist_length = length(mylist) in
+  let mylist_sum = sum(mylist) in
+  let repeated_mylist = append(mylist,mylist) in 
+  let repeated_length = length(repeated_mylist) in
+  let repeated_sum = sum(repeated_mylist) in
+  (mylist_length == 3) && (mylist_sum == 6) && (repeated_length == 6) && (repeated_sum == 12)

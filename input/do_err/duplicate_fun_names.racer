@@ -1,0 +1,5 @@
+def working(three):
+    three
+and def working(four, five):
+    five
+5
