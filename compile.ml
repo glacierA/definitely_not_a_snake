@@ -231,9 +231,8 @@ let rec live_in_exp (e : (tag * StringSet.t) aexpr) :
     | CLambda (args, body, (tag, free_vars)) ->
         (* Treat as a standalone program *)
         let body_a, _ = live_in_exp body in
-        let _, _, live_vars_body = get_metadata_A body_a in
         let arg_set = StringSet.of_list args in
-        let live_in = StringSet.diff (StringSet.union free_vars live_vars_body) arg_set in
+        let live_in = StringSet.diff free_vars arg_set in
         (CLambda (args, body_a, (tag, free_vars, live_in)), live_out)
     | CPrim1 (op, i, (tag, free_vars)) ->
         let imm, _ = helpI i in
@@ -310,6 +309,14 @@ or something like that *)
 let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : StringSet.t) : grapht
     =
   let add_nodes g (nodes : string list) = List.fold_left add_node g nodes in
+  let filter_lives live_in_expr =
+    let live_in_expr = StringSet.diff live_in_expr names_to_ignore in
+    StringSet.elements live_in_expr
+  in
+  let connect_nodes_to_nodes g nodes1 nodes2 =
+    List.fold_left (fun g v1 -> add_edges_one_to_many g v1 nodes2) g nodes1
+  in
+  let connect_nodes_to_eachother g nodes = connect_nodes_to_nodes g nodes nodes in
   let rec helpA a g : grapht =
     match a with
     | ACExpr cexpr -> helpC cexpr g
@@ -323,19 +330,13 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
     | ALet (name, expr, next, (_, _, _)) ->
         let _, _, live_in_expr = get_metadata_C expr in
         let _, _, live_in_body = get_metadata_A next in
-        let live_in_expr = StringSet.diff live_in_expr names_to_ignore in
-        let live_in_expr = StringSet.elements live_in_expr in
-        let live_in_body = StringSet.diff live_in_body names_to_ignore in
-        let live_in_body = StringSet.elements live_in_body in
+        let live_in_expr = filter_lives live_in_expr in
+        let live_in_body = filter_lives live_in_body in
         let g = helpC expr g in
         let g = add_nodes g (name :: (live_in_body @ live_in_expr)) in
         let g = add_edges_one_to_many g name live_in_body in
-        let g =
-          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_expr) g live_in_expr
-        in
-        let g =
-          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_body) g live_in_body
-        in
+        let g = connect_nodes_to_eachother g live_in_expr in
+        let g = connect_nodes_to_eachother g live_in_body in
         helpA next g
     | ALetRec (bindings, body, _) ->
         let names, lambdas = List.split bindings in
@@ -346,32 +347,13 @@ let interfere (e : (tag * StringSet.t * StringSet.t) aexpr) (names_to_ignore : S
         let lambda_frees_and_live_in_body =
           List.concat (List.map StringSet.elements [lambda_free_vars; live_in_body])
         in
-        let g = add_nodes g lambda_frees_and_live_in_body in
         (* names to frees and body *)
-        let g =
-          List.fold_left
-            (fun g x -> add_edges_one_to_many g x lambda_frees_and_live_in_body)
-            g names
-        in
+        let g = add_nodes g names in
+        let g = add_nodes g lambda_frees_and_live_in_body in
+        let g = connect_nodes_to_nodes g names lambda_frees_and_live_in_body in
         (* names to names *)
-        let g = List.fold_left (fun g x -> add_edges_one_to_many g x names) g names in
+        let g = connect_nodes_to_eachother g names in
         helpA body g
-  (* let _, _, live_in_expr = get_metadata_C expr in
-        let _, _, live_in_body = get_metadata_A next in
-        let live_in_expr = StringSet.diff live_in_expr names_to_ignore in
-        let live_in_expr = StringSet.elements live_in_expr in
-        let live_in_body = StringSet.diff live_in_body names_to_ignore in
-        let live_in_body = StringSet.elements live_in_body in
-        let g = helpC expr g in
-        let g = add_nodes g (name :: (live_in_body @ live_in_expr)) in
-        let g = add_edges_one_to_many g name live_in_body in
-        let g =
-          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_expr) g live_in_expr
-        in
-        let g =
-          List.fold_left (fun g v1 -> add_edges_one_to_many g v1 live_in_body) g live_in_body
-        in
-        helpA next g *)
   (* the live set doesn't change except for the following cexpr cases (?)  *)
   and helpC c g : grapht =
     match c with
@@ -492,7 +474,15 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
     | ACExpr cexpr -> register_allocation_C cexpr
     | ALet (_, expr, body, _) -> merge_envs (register_allocation_C expr @ register_allocation_A body)
     | ASeq (fst, snd, _) -> merge_envs (register_allocation_C fst @ register_allocation_A snd)
-    | _ -> failwith ""
+    | ALetRec (bindings, body, _) ->
+        let handle_binding (name, lambda) =
+          match lambda with
+          | CLambda (args, body, (tag, _, _)) -> register_allocation_lambda ~name args body tag
+          | _ -> raise (InternalCompilerError "Letrec bindings should be lambdas")
+        in
+        let bind_envs = List.map handle_binding bindings in
+        let body_env = register_allocation_A body in
+        merge_envs (body_env @ List.concat bind_envs)
   and register_allocation_C (cexpr : (tag * StringSet.t * StringSet.t) cexpr) =
     match cexpr with
     | CIf (_, thn, els, _) -> merge_envs (register_allocation_A thn @ register_allocation_A els)
