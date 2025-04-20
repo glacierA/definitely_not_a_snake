@@ -1204,6 +1204,7 @@ let compile_to_string
   prog
   |> run_if (not no_builtins) (add_phase add_natives add_built_ins)
   |> add_err_phase well_formed Well_formed.is_well_formed
+  |> add_err_phase type_checked Type_check.type_check
   |> add_phase desugared Desugar.desugar
   |> add_phase tagged tag
   |> add_phase renamed Rename.rename

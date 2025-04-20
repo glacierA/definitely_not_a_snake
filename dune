@@ -15,8 +15,9 @@
   runner
   lexer
   parser
-  well_formed
-  utils)
+  type_check
+  utils
+  well_formed)
  (libraries ounit2 extlib unix)
  (wrapped false))
 
