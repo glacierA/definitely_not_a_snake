@@ -151,6 +151,7 @@ tuple_typ:
 
 
 namebind :
+  | ID %prec SEMI { BName ($1, TyBlank, full_span()) }
   | ID COLON typ %prec SEMI { BName($1, $3, full_span()) }
   | SHADOW ID %prec SEMI { BName($2, TyBlank, full_span()) }
 
