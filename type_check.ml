@@ -248,7 +248,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
             else
               [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
         | TyAny -> []
-        | _ -> [InternalCompilerError "Expected a function type"]
+        | _ -> [TypeError (typ, expr)]
       in
       lambda_errs @ body_errs
   | EApp (func_expr, arg_exprs, Native, _), typ ->
