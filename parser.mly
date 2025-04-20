@@ -147,7 +147,8 @@ tuple_typs:
 tuple_typ:
   | LPARENNOSPACE RPAREN { TyTup([]) }
   | LPARENSPACE RPAREN { TyTup([]) }
-  | typ TIMES tuple_typs { TyTup($1::$3) }
+  | LPARENNOSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
+  | LPARENSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
 
 func_typs:
   | typ { [$1] }
