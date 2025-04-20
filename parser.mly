@@ -159,8 +159,7 @@ func_typs:
 func_typ:
   | LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) }
   | LPARENSPACE RPAREN ARROW typ { TyArr([], $4) }
-  // | LPARENNOSPACE typ RPAREN { TyTup([$2]) }
-  // | LPARENSPACE typ RPAREN { TyTup([$2]) }
+  | typ ARROW typ { TyArr([$1], $3) }
   // | LPARENNOSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
   // | LPARENSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
 namebind :
