@@ -1,0 +1,2 @@
+let x = (lambda (a: int, b: bool) -> int: if b : a else: a - 1) in
+x(3, true)

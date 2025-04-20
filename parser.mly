@@ -136,20 +136,31 @@ typ:
   | BOOL { TyBool }
   | INT { TyInt }
   | tuple_typ { $1 }
+  | func_typ { $1 }
 
-typs:
+tuple_typs:
   | typ { [$1] }
-  | typ TIMES typs { $1::$3 }
+  | typ TIMES tuple_typs { $1::$3 }
 
 tuple_typ:
   | LPARENNOSPACE RPAREN { TyTup([]) }
   | LPARENSPACE RPAREN { TyTup([]) }
   | LPARENNOSPACE typ RPAREN { TyTup([$2]) }
   | LPARENSPACE typ RPAREN { TyTup([$2]) }
-  | LPARENNOSPACE typ TIMES typs RPAREN { TyTup($2::$4) }
-  | LPARENSPACE typ TIMES typs RPAREN { TyTup($2::$4) }
+  | LPARENNOSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
+  | LPARENSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
 
+func_typs:
+  | typ { [$1] }
+  | typ COMMA func_typs { $1::$3 }
 
+func_typ:
+  | LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) }
+  | LPARENSPACE RPAREN ARROW typ { TyArr([], $4) }
+  // | LPARENNOSPACE typ RPAREN { TyTup([$2]) }
+  // | LPARENSPACE typ RPAREN { TyTup([$2]) }
+  // | LPARENNOSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
+  // | LPARENSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
 namebind :
   | ID %prec SEMI { BName ($1, TyBlank, full_span()) }
   | ID COLON typ %prec SEMI { BName($1, $3, full_span()) }
