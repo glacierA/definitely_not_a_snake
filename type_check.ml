@@ -64,7 +64,8 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
   | EPrim2 ((Less | LessEq | GreaterEq | Greater), e1, e2, _), (TyBool | TyAny) ->
       type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
-  | ELet (bindings, body, _), typ ->
+  | ELet ([], body, _), typ -> type_check_expr env body typ
+  | ELet (first :: rest, body, source), typ ->
       let get_binding_errors (bind, expr, _) =
         let type_of_bind = get_type_of_bind bind in
         type_check_expr env expr type_of_bind
@@ -73,10 +74,9 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         let names_types_sources = get_names_and_types bind in
         List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
       in
-      let bindings_errs = List.concat (List.map get_binding_errors bindings) in
-      let env' = List.concat (List.map get_bind_env_additions (List.rev bindings)) in
-      let body_errs = type_check_expr env' body typ in
-      bindings_errs @ body_errs
+      let bindings_errs = get_binding_errors first in
+      let env' = get_bind_env_additions first @ env in
+      bindings_errs @ type_check_expr env' (ELet (rest, body, source)) typ
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       failwith "Type error occurred"
