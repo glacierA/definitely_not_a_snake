@@ -34,9 +34,9 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | EApp of 'a expr * 'a expr list * call_type * 'a
   | ELambda of 'a bind list * 'a expr * 'a
   | ELetRec of 'a binding list * 'a expr * 'a *)
-  | ENumber _, TyInt -> [] (* by T-Int *)
-  | EBool _, TyBool -> [] (* by T-Bool *)
-  | ENil _, TyNil -> []
+  | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
+  | EBool _, (TyBool | TyAny) -> [] (* by T-Bool *)
+  | ENil _, (TyNil | TyAny) -> []
   | EId (id, _), typ ->
       let type_of_id = List.assoc id env in
       if typ = type_of_id then
@@ -48,17 +48,18 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let thn_errs = type_check_expr env thn typ in
       let els_errs = type_check_expr env els typ in
       cond_errs @ thn_errs @ els_errs
-  | EPrim1 (Not, e, _), TyBool -> type_check_expr env e TyBool
-  | EPrim1 (PrintStack, e, _), TyVar "$tau1" -> type_check_expr env e (TyVar "$tau1")
-  | EPrim1 ((Add1 | Sub1), e, _), TyInt -> type_check_expr env e TyInt
+  | EPrim1 (Not, e, _), (TyBool | TyAny) -> type_check_expr env e TyBool
+  | EPrim1 (PrintStack, e, _), TyVar "$tau1" ->
+      type_check_expr env e (TyVar "$tau1") (* COME BCAK TO DO THIS*)
+  | EPrim1 ((Add1 | Sub1), e, _), (TyInt | TyAny) -> type_check_expr env e TyInt
   | EPrim1 ((IsBool | IsNum | IsTuple), e, _), TyAny -> type_check_expr env e TyAny
-  | EPrim2 (Eq, e1, e2, _), TyBool ->
+  | EPrim2 (Eq, e1, e2, _), (TyBool | TyAny) ->
       type_check_expr env e1 (TyVar "$tau1") @ type_check_expr env e2 (TyVar "$tau1")
-  | EPrim2 ((And | Or), e1, e2, _), TyBool ->
+  | EPrim2 ((And | Or), e1, e2, _), (TyBool | TyAny) ->
       type_check_expr env e1 TyBool @ type_check_expr env e2 TyBool
-  | EPrim2 ((Plus | Minus | Times), e1, e2, _), TyInt ->
+  | EPrim2 ((Plus | Minus | Times), e1, e2, _), (TyInt | TyAny) ->
       type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
-  | EPrim2 ((Less | LessEq | GreaterEq | Greater), e1, e2, _), TyBool ->
+  | EPrim2 ((Less | LessEq | GreaterEq | Greater), e1, e2, _), (TyBool | TyAny) ->
       type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
   | ELet (bindings, body, _), typ ->
       let get_binding_errors (bind, expr, _) =
