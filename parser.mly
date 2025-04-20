@@ -139,8 +139,8 @@ typ:
   | INT { TyInt }
   | tuple_typ { $1 }
   | func_typ { $1 }
-  | LPARENSPACE typ RPAREN { $1 }
-  | LPARENNOSPACE typ RPAREN { $1 }
+  | LPARENSPACE typ RPAREN { $2 }
+  | LPARENNOSPACE typ RPAREN { $2 }
 
 tuple_typs:
   | typ { [$1] }
