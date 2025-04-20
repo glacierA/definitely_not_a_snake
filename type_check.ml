@@ -246,7 +246,26 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         | _ -> [InternalCompilerError "Expected a function type"]
       in
       lambda_errs @ body_errs
-  | EApp (func_expr, arg_exprs, _, _), typ ->
+  | EApp (func_expr, arg_exprs, Native, _), typ ->
+      let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
+      let arg_errs = List.concat arg_errs_list in
+      if List.length arg_errs = 0 then
+        let type_of_func = type_of env func_expr in
+        let type_of_args = List.map (type_of env) arg_exprs in
+        match type_of_func with
+        | TyArr (typ_args, out) ->
+            let expected_arity = List.length typ_args in
+            let actual_arity = List.length type_of_args in
+            if actual_arity = expected_arity then
+              let zipped_types = (out, typ) :: List.combine typ_args type_of_args in
+              let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
+              List.map mismatch_err mismatched_types
+            else
+              [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+        | _ -> [InternalCompilerError "Expected a function type but got"]
+      else
+        arg_errs
+  | EApp (func_expr, arg_exprs, Snake, _), typ ->
       let func_err = type_check_expr env func_expr TyAny in
       if List.length func_err = 0 then
         let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
