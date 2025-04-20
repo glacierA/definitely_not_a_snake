@@ -183,7 +183,11 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | ELet (first :: rest, body, source), typ ->
       let get_binding_errors (bind, expr, _) =
         let type_of_bind = get_type_of_bind bind in
-        type_check_expr env expr type_of_bind
+        match (expr, type_of_bind) with
+        | ELambda (args, _, typ, _), TyBlank ->
+            let arg_types = List.map get_type_of_bind args in
+            type_check_expr env expr (TyArr (arg_types, typ))
+        | _ -> type_check_expr env expr type_of_bind
       in
       let bindings_errs = get_binding_errors first in
       let env' = get_binding_env_additions first @ env in
