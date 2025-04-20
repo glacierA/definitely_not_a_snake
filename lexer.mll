@@ -80,6 +80,7 @@ rule token = parse
   | "!" { NOT }
   | ";" { SEMI }
   | "->" { ARROW }
+  | "unit" { UNIT }
   | "begin" { BEGIN }
   | "end" { END }
   | "rec" { REC }
