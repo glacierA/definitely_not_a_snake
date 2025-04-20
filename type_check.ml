@@ -282,7 +282,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
               let expected_arity = List.length typ_args in
               let actual_arity = List.length type_of_args in
               if actual_arity = expected_arity then
-                let zipped_types = (out, typ) :: List.combine typ_args type_of_args in
+                let zipped_types = (typ, out) :: List.combine typ_args type_of_args in
                 let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
                 List.map mismatch_err mismatched_types
               else
