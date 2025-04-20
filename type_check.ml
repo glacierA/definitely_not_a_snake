@@ -49,6 +49,7 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
   | EPrim2 ((And | Or), _, _, _) -> TyBool
   | EPrim2 ((Plus | Minus | Times), _, _, _) -> TyInt
   | EPrim2 ((Less | LessEq | GreaterEq | Greater), _, _, _) -> TyBool
+  | ESeq (_, snd, _) -> type_of env snd
   | ELet ([], body, _) -> type_of env body
   | ELet (first :: rest, body, source) ->
       let get_bind_env_additions (bind, _, _) =
@@ -64,6 +65,12 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
       | TyTup types -> List.nth types (Int64.to_int n)
       | _ -> raise (InternalCompilerError "") )
   | ESetItem (_, _, value, _) -> type_of env value
+  | ELambda (args, _, output, _) -> TyArr (List.map get_type_of_bind args, output)
+  | EApp (func, _, _, _) -> (
+      let func_type = type_of env func in
+      match func_type with
+      | TyArr (_, out) -> out
+      | _ -> raise (InternalCompilerError "Expected a function but got") )
   | _ -> raise (NotYetImplemented "bleh")
 ;;
 
@@ -135,10 +142,11 @@ and type_check_groups (decls : sourcespan decl list list) : (string * typ) list 
     decls ([], [])
 
 and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
+  let same_type (expected, actual) = expected = actual || expected = TyAny in
+  let mismatch_err (expected, actual) = InternalCompilerError "Expected %s but got %s" in
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
   (*
-  
   | ELetRec of 'a binding list * 'a expr * 'a *)
   | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
   | EBool _, (TyBool | TyAny) -> [] (* by T-Bool *)
@@ -217,12 +225,51 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let fst_type_check = type_check_expr env fst TyAny in
       let snd_type_check = type_check_expr env snd typ in
       fst_type_check @ snd_type_check
-  | ELambda (args, body, func_typ, _), typ -> (
+  | ELambda (args, body, func_typ, _), typ ->
       let env' = List.concat (List.map get_bind_env_additions args) @ env in
-      match typ with
-      | _ -> [] )
-  | EApp (func_expr, arg_exprs, _, _), typ -> []
-  | expr, typ ->
+      let body_errs = type_check_expr env' body func_typ in
+      let lambda_errs =
+        match typ with
+        | TyArr (typ_args, output_type) ->
+            let arg_length = List.length args in
+            let typ_arg_length = List.length typ_args in
+            if arg_length = typ_arg_length then
+              let lambda_arg_types = List.map get_type_of_bind args in
+              let zipped_types =
+                (output_type, func_typ) :: List.combine typ_args lambda_arg_types
+              in
+              let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
+              List.map mismatch_err mismatched_types
+            else
+              [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+        | TyAny -> []
+        | _ -> [InternalCompilerError "Expected a function type"]
+      in
+      lambda_errs @ body_errs
+  | EApp (func_expr, arg_exprs, _, _), typ ->
+      let func_err = type_check_expr env func_expr TyAny in
+      if List.length func_err = 0 then
+        let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
+        let arg_errs = List.concat arg_errs_list in
+        if List.length arg_errs = 0 then
+          let type_of_func = type_of env func_expr in
+          let type_of_args = List.map (type_of env) arg_exprs in
+          match type_of_func with
+          | TyArr (typ_args, out) ->
+              let expected_arity = List.length typ_args in
+              let actual_arity = List.length type_of_args in
+              if actual_arity = expected_arity then
+                let zipped_types = (out, typ) :: List.combine typ_args type_of_args in
+                let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
+                List.map mismatch_err mismatched_types
+              else
+                [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+          | _ -> [InternalCompilerError "Expected a function type but got"]
+        else
+          arg_errs
+      else
+        func_err
+  | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       [TypeError (typ, expr)]
 ;;
