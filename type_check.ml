@@ -66,7 +66,7 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
       | _ -> raise (InternalCompilerError "") )
   | ESetItem (_, _, value, _) -> type_of env value
   | ELambda (args, _, output, _) -> TyArr (List.map get_type_of_bind args, output)
-  | EApp (func, _, _, _) -> (
+  | EApp (func, _, Snake, _) -> (
       let func_type = type_of env func in
       match func_type with
       | TyArr (_, out) -> out
