@@ -157,10 +157,8 @@ func_typs:
   | typ COMMA func_typs { $1::$3 }
 
 func_typ:
-  | LPARENNOSPACE LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) } RPAREN
-  | LPARENNOSPACE LPARENSPACE RPAREN ARROW typ { TyArr([], $4) } RPAREN
-  | LPARENSPACE LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) } RPAREN
-  | LPARENSPACE LPARENSPACE RPAREN ARROW typ { TyArr([], $4) } RPAREN
+  | LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) }
+  | LPARENSPACE RPAREN ARROW typ { TyArr([], $4) }
   // | LPARENNOSPACE typ RPAREN { TyTup([$2]) }
   // | LPARENSPACE typ RPAREN { TyTup([$2]) }
   // | LPARENNOSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
