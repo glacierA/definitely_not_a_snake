@@ -38,7 +38,9 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | EBool _, (TyBool | TyAny) -> [] (* by T-Bool *)
   | ENil _, (TyNil | TyAny) -> []
   | EId (id, _), typ ->
-      let type_of_id = List.assoc id env in
+      let type_of_id =
+        try List.assoc id env with _ -> raise (Errors.InternalCompilerError "TEMP ERROR")
+      in
       if typ = type_of_id then
         []
       else
