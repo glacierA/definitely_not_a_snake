@@ -1,5 +1,5 @@
 let x: bool = true in
-let y: bool = (x && !x) in
+let y: bool = (x && !(x)) in
 let z: int = 25 in
 let w: int = if y : z * z else: z + z in
 w + z
