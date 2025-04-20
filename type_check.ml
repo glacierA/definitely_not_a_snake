@@ -1,3 +1,4 @@
+open Errors
 open Exprs
 open Phases
 open Types
@@ -16,6 +17,77 @@ let rec get_type_of_bind bind =
   | BTuple (binds, _) -> TyTup (List.map get_type_of_bind binds)
 ;;
 
+let check_bounds size idx =
+  if Int64.compare idx Int64.zero < 0 then
+    [InternalCompilerError "INDEX TOO LOW ERROR"]
+  (* TODO: Create Index too low error *)
+  else if Int64.compare idx (Int64.of_int size) >= 0 then
+    [InternalCompilerError "INDEX TOO HIGH ERROR"]
+  (* TODO: Create Index too high error *)
+  else
+    []
+;;
+
+(* This function requires that the expression is type sound *)
+let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
+  match expr with
+  | ENumber _ -> TyInt (* by T-Int *)
+  | EBool _ -> TyBool (* by T-Bool *)
+  | ENil _ -> TyNil
+  | EId (id, _) ->
+      let typ =
+        try List.assoc id env
+        with _ -> raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
+      in
+      typ
+  | EIf (_, thn, _, _) -> type_of env thn
+  | EPrim1 (Not, _, _) -> TyBool
+  | EPrim1 (PrintStack, e, _) -> type_of env e (* TODO: COME BCAK TO DO THIS *)
+  | EPrim1 ((Add1 | Sub1), _, _) -> TyInt
+  | EPrim1 ((IsBool | IsNum | IsTuple), _, _) -> TyBool
+  | EPrim2 (Eq, _, _, _) -> TyBool
+  | EPrim2 ((And | Or), _, _, _) -> TyBool
+  | EPrim2 ((Plus | Minus | Times), _, _, _) -> TyInt
+  | EPrim2 ((Less | LessEq | GreaterEq | Greater), _, _, _) -> TyBool
+  | ELet ([], body, _) -> type_of env body
+  | ELet (first :: rest, body, source) ->
+      let get_bind_env_additions (bind, _, _) =
+        let names_types_sources = get_names_and_types bind in
+        List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
+      in
+      let env' = get_bind_env_additions first @ env in
+      type_of env' (ELet (rest, body, source))
+  | ETuple (exprs, _) -> TyTup (List.map (type_of env) exprs)
+  | EGetItem (tup_expr, ENumber (n, _), _) -> (
+      let tup_expr_type = type_of env tup_expr in
+      match tup_expr_type with
+      | TyTup types -> List.nth types (Int64.to_int n)
+      | _ -> raise (InternalCompilerError "") )
+  | ESetItem (_, _, value, _) -> type_of env value
+  | _ -> raise (NotYetImplemented "bleh")
+;;
+
+let type_check_tuple_access
+    (env : (string * typ) list)
+    (tup_expr : sourcespan expr)
+    (index : Int64.t)
+    (typ : typ) =
+  let tuple_typ = type_of env tup_expr in
+  match tuple_typ with
+  | TyTup types ->
+      let tuple_bounds_errs = check_bounds (List.length types) index in
+      if List.length tuple_bounds_errs = 0 then
+        let nth_type = List.nth types (Int64.to_int index) in
+        if typ = TyAny || nth_type = typ then
+          []
+        else
+          [InternalCompilerError "Type mismatch on tuple access"]
+      (* TODO: Replace with type error*)
+      else
+        tuple_bounds_errs
+  | _ -> raise (InternalCompilerError "Type of tuple expression is not a tuple")
+;;
+
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
@@ -27,10 +99,7 @@ let rec type_check (prog : sourcespan program) : sourcespan program fallible =
 and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
-  (*   | ESeq of 'a expr * 'a expr * 'a
-  | ETuple of 'a expr list * 'a
-  | EGetItem of 'a expr * 'a expr * 'a
-  | ESetItem of 'a expr * 'a expr * 'a expr * 'a
+  (*
   | EApp of 'a expr * 'a expr list * call_type * 'a
   | ELambda of 'a bind list * 'a expr * 'a
   | ELetRec of 'a binding list * 'a expr * 'a *)
@@ -40,12 +109,13 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | EId (id, _), typ ->
       let type_of_id =
         try List.assoc id env
-        with _ -> raise (Errors.InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
+        with _ -> raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
       in
       if typ = TyAny || typ = type_of_id then
         []
       else
         [failwith "THIS SHOULD BE A TYPE ERROR"]
+      (*TODO: CREATE A TYPE ERROR*)
   | EIf (cond, thn, els, _), typ ->
       let cond_errs = type_check_expr env cond TyBool in
       let thn_errs = type_check_expr env thn typ in
@@ -55,7 +125,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | EPrim1 (PrintStack, e, _), TyVar "$tau1" ->
       type_check_expr env e (TyVar "$tau1") (* COME BCAK TO DO THIS*)
   | EPrim1 ((Add1 | Sub1), e, _), (TyInt | TyAny) -> type_check_expr env e TyInt
-  | EPrim1 ((IsBool | IsNum | IsTuple), e, _), TyAny -> type_check_expr env e TyAny
+  | EPrim1 ((IsBool | IsNum | IsTuple), e, _), (TyBool | TyAny) -> type_check_expr env e TyAny
   | EPrim2 (Eq, e1, e2, _), (TyBool | TyAny) ->
       type_check_expr env e1 (TyVar "$tau1") @ type_check_expr env e2 (TyVar "$tau1")
   | EPrim2 ((And | Or), e1, e2, _), (TyBool | TyAny) ->
@@ -77,6 +147,45 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let bindings_errs = get_binding_errors first in
       let env' = get_bind_env_additions first @ env in
       bindings_errs @ type_check_expr env' (ELet (rest, body, source)) typ
+  | ETuple (exprs, _), TyAny ->
+      let expr_errs = List.map (fun expr -> type_check_expr env expr TyAny) exprs in
+      List.concat expr_errs
+  | ETuple (exprs, _), TyTup types ->
+      let num_exprs = List.length exprs in
+      let num_types = List.length types in
+      let errors =
+        if num_exprs = num_types then
+          let expr_types = List.combine exprs types in
+          let expr_type_errs =
+            List.map (fun (expr, typ) -> type_check_expr env expr typ) expr_types
+          in
+          List.concat expr_type_errs
+        else
+          [InternalCompilerError "TUPLE SIZE MISMATCH"]
+        (*TUPLE SIZE TYPE MISMATCH*)
+      in
+      errors
+  | EGetItem (tup_expr, ENumber (n, _), _), typ ->
+      let tup_err = type_check_expr env tup_expr TyAny in
+      if List.length tup_err = 0 then
+        type_check_tuple_access env tup_expr n typ
+      (*TODO: Create real error type*)
+      else
+        tup_err
+  | ESetItem (tup_expr, ENumber (n, _), value, _), typ ->
+      let tup_err = type_check_expr env tup_expr TyAny in
+      let val_err = type_check_expr env value typ in
+      let tup_and_val_err = tup_err @ val_err in
+      if List.length tup_and_val_err = 0 then
+        type_check_tuple_access env tup_expr n typ
+      (*TODO: Create real error type*)
+      else
+        tup_and_val_err
+  | ESeq (fst, snd, _), typ ->
+      (* TODO: CHECK IF WE NEED TO GET BINDINGS FROM FIRST INTO SECOND *)
+      let fst_type_check = type_check_expr env fst TyAny in
+      let snd_type_check = type_check_expr env snd typ in
+      fst_type_check @ snd_type_check
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       failwith "Type error occurred"
