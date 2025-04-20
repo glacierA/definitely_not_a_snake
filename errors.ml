@@ -1,6 +1,7 @@
 open Printf
 open Exprs
 open Pretty
+open Types
 
 (* TODO: Define any additional exceptions you want *)
 exception ParseError of string (* parse-error message *)
@@ -29,7 +30,7 @@ exception LetRecNonFunction of sourcespan bind * sourcespan (* name binding, whe
 
 exception ShouldBeFunction of string * sourcespan (* name, where defined *)
 
-exception TypeError of typ * sourcespan (* expected type, at location *)
+exception TypeError of typ * sourcespan expr (* expected type, at location *)
 
 exception
   DeclArity of string * int * int * sourcespan (* name, num args, num types, where defined *)
@@ -87,8 +88,9 @@ let print_error exn =
   | LetRecNonFunction (bind, loc) ->
       sprintf "Binding error at %s: Let-rec expected a name binding to a lambda; got %s"
         (string_of_sourcespan loc) (string_of_bind bind)
-  | TypeError (typ, loc) ->
-      sprintf "The type %s, was expected at" (string_of_typ typ) (string_of_sourcespan loc)
+  | TypeError (typ, expr) ->
+      sprintf "The type %s was expected for the expression: %s" (string_of_type typ)
+        (string_of_expr expr)
   | _ -> sprintf "%s" (Printexc.to_string exn)
 ;;
 
