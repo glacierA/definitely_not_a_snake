@@ -92,7 +92,12 @@ let rec string_of_type (typ : typ) : string =
   | TyVar name -> name
   | TyTup types -> "(" ^ join_types types ^ ")"
   | TyArr (args, output) ->
-      let args = join_types args in
+      let args =
+        if args = [] then
+          "()"
+        else
+          join_types args
+      in
       let out = string_of_type output in
       "(" ^ args ^ " -> " ^ out ^ ")"
   | TyApp (temp, list) -> failwith "Did not implement printing on parametric types"
