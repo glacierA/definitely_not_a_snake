@@ -82,10 +82,10 @@ and 'a expr =
   | ENil of 'a
   | EId of string * 'a
   | EApp of 'a expr * 'a expr list * call_type * 'a
-  | ELambda of 'a bind list * 'a expr * 'a
+  | ELambda of 'a bind list * 'a expr * typ * 'a
   | ELetRec of 'a binding list * 'a expr * 'a
 
-type 'a decl = DFun of string * 'a bind list * 'a expr * 'a
+type 'a decl = DFun of string * 'a bind list * 'a expr * typ * 'a
 
 type 'a program = Program of 'a decl list list * 'a expr * 'a
 
@@ -155,12 +155,12 @@ let get_tag_E e =
   | EGetItem (_, _, t) -> t
   | ESetItem (_, _, _, t) -> t
   | ESeq (_, _, t) -> t
-  | ELambda (_, _, t) -> t
+  | ELambda (_, _, _, t) -> t
 ;;
 
 let get_tag_D d =
   match d with
-  | DFun (_, _, _, t) -> t
+  | DFun (_, _, _, _, t) -> t
 ;;
 
 let rec map_tag_E (f : 'a -> 'b) (e : 'a expr) =
@@ -213,9 +213,9 @@ let rec map_tag_E (f : 'a -> 'b) (e : 'a expr) =
   | EApp (func, args, native, a) ->
       let tag_app = f a in
       EApp (map_tag_E f func, List.map (map_tag_E f) args, native, tag_app)
-  | ELambda (binds, body, a) ->
+  | ELambda (binds, body, typ, a) ->
       let tag_lam = f a in
-      ELambda (List.map (map_tag_B f) binds, map_tag_E f body, tag_lam)
+      ELambda (List.map (map_tag_B f) binds, map_tag_E f body, typ, tag_lam)
 
 and map_tag_B (f : 'a -> 'b) b =
   match b with
@@ -229,11 +229,11 @@ and map_tag_B (f : 'a -> 'b) b =
 
 and map_tag_D (f : 'a -> 'b) d =
   match d with
-  | DFun (name, args, body, a) ->
+  | DFun (name, args, body, typ, a) ->
       let tag_fun = f a in
       let tag_args = List.map (map_tag_B f) args in
       let tag_body = map_tag_E f body in
-      DFun (name, tag_args, tag_body, tag_fun)
+      DFun (name, tag_args, tag_body, typ, tag_fun)
 
 and map_tag_P (f : 'a -> 'b) p =
   match p with
@@ -293,7 +293,7 @@ and untagE e =
   | EApp (func, args, native, _) -> EApp (untagE func, List.map untagE args, native, ())
   | ELetRec (binds, body, _) ->
       ELetRec (List.map (fun (b, e, _) -> (untagB b, untagE e, ())) binds, untagE body, ())
-  | ELambda (binds, body, _) -> ELambda (List.map untagB binds, untagE body, ())
+  | ELambda (binds, body, typ, _) -> ELambda (List.map untagB binds, untagE body, typ, ())
 
 and untagB b =
   match b with
@@ -303,7 +303,7 @@ and untagB b =
 
 and untagD d =
   match d with
-  | DFun (name, args, body, _) -> DFun (name, List.map untagB args, untagE body, ())
+  | DFun (name, args, body, typ, _) -> DFun (name, List.map untagB args, untagE body, typ, ())
 ;;
 
 let atag (p : 'a aprogram) : tag aprogram =

@@ -1151,6 +1151,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
         [BName ("first", TyVar "$tau1", source); BName ("second", TyVar "$tau1", source)],
         EApp
           (EId ("?equal", source), [EId ("first", source); EId ("second", source)], Native, source),
+        TyBool,
         source )
   in
   let print_decl =
@@ -1158,6 +1159,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
       ( "print",
         [BName ("first", TyVar "$tau1", source)],
         EApp (EId ("?print", source), [EId ("first", source)], Native, source),
+        TyVar "$tau1",
         source )
   in
   (* let print_stack_decl =
@@ -1171,7 +1173,9 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
             source ),
         source )
   in *)
-  let input_decl = DFun ("input", [], EApp (EId ("?input", source), [], Native, source), source) in
+  let input_decl =
+    DFun ("input", [], EApp (EId ("?input", source), [], Native, source), TyAny, source)
+  in
   Program ([[equal_decl; print_decl; input_decl]] @ decls, body, source)
 ;;
 

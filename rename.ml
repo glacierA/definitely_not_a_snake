@@ -11,9 +11,9 @@ let rename (p : tag program) : tag program =
         Program (List.map (fun group -> List.map (helpD env) group) decls, helpE env body, tag)
   and helpD env decl =
     match decl with
-    | DFun (name, args, body, tag) ->
+    | DFun (name, args, body, typ, tag) ->
         let newArgs, env' = helpBS env args in
-        DFun (name, newArgs, helpE env' body, tag)
+        DFun (name, newArgs, helpE env' body, typ, tag)
   and helpB env b =
     match b with
     | BBlank _ -> (b, env)
@@ -73,10 +73,10 @@ let rename (p : tag program) : tag program =
         in
         let body' = helpE env body in
         ELetRec (bindings', body', tag)
-    | ELambda (binds, body, tag) ->
+    | ELambda (binds, body, typ, tag) ->
         let binds', env' = helpBS env binds in
         let body' = helpE env' body in
-        ELambda (binds', body', tag)
+        ELambda (binds', body', typ, tag)
   in
   rename [] p
 ;;

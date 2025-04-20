@@ -12,7 +12,7 @@ let gen_name expr =
   | ETuple (_, tag) -> sprintf "tuple_%d" tag
   | EGetItem (_, _, tag) -> sprintf "getitem_%d" tag
   | ESetItem (_, _, _, tag) -> sprintf "setitem_%d" tag
-  | ELambda (_, _, tag) -> sprintf "lambda_%d" tag
+  | ELambda (_, _, _, tag) -> sprintf "lambda_%d" tag
   | _ -> raise (InternalCompilerError "Only need to generate names for exprs that become cexprs")
 ;;
 
@@ -81,7 +81,7 @@ let rec helpC (e : tag expr) : unit cexpr * unit anf_bind list =
       let idx_imm, idx_context = helpI idx in
       let newval_imm, newval_context = helpI newval in
       (CSetItem (tup_imm, idx_imm, newval_imm, ()), tup_context @ idx_context @ newval_context)
-  | ELambda (binds, body, _) ->
+  | ELambda (binds, body, _, _) ->
       let names = List.map bind_to_name binds in
       let body_ans = helpA body in
       (CLambda (names, body_ans, ()), [])

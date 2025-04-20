@@ -1,6 +1,7 @@
 open Exprs
 open Format
 open Lexing
+open Types
 
 let rec intersperse (elts : 'a list) (sep : 'a) : 'a list =
   match elts with
@@ -80,12 +81,33 @@ let name_of_op2 op =
   | CheckSize -> "CheckSize"
 ;;
 
+let rec string_of_type (typ : typ) : string =
+  let join_types types = ExtString.String.join ", " (List.map string_of_type types) in
+  match typ with
+  | TyBlank -> "Blank" (* the programmer didn't write down a type at all. For later use *)
+  | TyNil -> "Nil"
+  | TyInt -> "Int"
+  | TyBool -> "Bool"
+  | TyAny -> "Any"
+  | TyVar name -> name
+  | TyTup types -> "(" ^ join_types types ^ ")"
+  | TyArr (args, output) ->
+      let args = join_types args in
+      let out = string_of_type output in
+      "(" ^ args ^ " -> " ^ out ^ ")"
+  | TyApp (temp, list) -> failwith "Did not implement printing on parametric types"
+;;
+
 let rec string_of_bind (b : 'a bind) : string =
   match b with
   | BBlank _ -> "_"
-  | BName (name, _, _) -> name (* TODO: STRING OF TYPE HERE*)
+  | BName (name, typ, _) -> name ^ ": " ^ string_of_type typ
   | BTuple (binds, _) -> "(" ^ ExtString.String.join ", " (List.map string_of_bind binds) ^ ")"
 ;;
+
+(* All the types of elements in a tuple *)
+(*| TyArr of typ list * typ (* Arrow types, containing argument types and return type *)
+  | TyApp of typ * typ list (* Type applications, like `int list`, if we add them *)*)
 
 let string_of_call_type ct =
   match ct with
@@ -137,7 +159,7 @@ and string_of_expr_with (depth : int) (print_a : 'a -> string) (e : 'a expr) : s
         let binds_strs = List.map (string_of_binding_with (depth - 1) print_a) binds in
         let binds_str = List.fold_left ( ^ ) "" (intersperse binds_strs ", ") in
         sprintf "(let-rec %s in %s)%s" binds_str (string_of_expr body) (print_a a)
-    | ELambda (binds, body, a) ->
+    | ELambda (binds, body, typ, a) ->
         let binds_strs = List.map string_of_bind binds in
         let binds_str = List.fold_left ( ^ ) "" (intersperse binds_strs ", ") in
         sprintf "(lam(%s) %s)%s" binds_str (string_of_expr body) (print_a a)
@@ -147,7 +169,7 @@ let string_of_expr (e : 'a expr) : string = string_of_expr_with 1000 (fun _ -> "
 
 let string_of_decl_with (depth : int) (print_a : 'a -> string) (d : 'a decl) : string =
   match d with
-  | DFun (name, args, body, a) ->
+  | DFun (name, args, body, typ, a) ->
       sprintf "(def %s(%s):\n  %s)%s" name
         (ExtString.String.join ", " (List.map string_of_bind args))
         (string_of_expr_with (depth - 1) print_a body)
@@ -311,9 +333,10 @@ let rec format_bind (fmt : Format.formatter) (print_a : 'a -> string) (b : 'a bi
   | BBlank a ->
       pp_print_string fmt "#BLANK# : ";
       pp_print_string fmt (maybe_angle (print_a a))
-  | BName (x, _, a) ->
+  | BName (x, typ, a) ->
       pp_print_string fmt x;
-      (* TODO: PRINT TYPE WHEN STRING OF TYPE IS REAL *)
+      pp_print_string fmt ": ";
+      pp_print_string fmt (string_of_type typ);
       pp_print_string fmt (maybe_angle (print_a a))
   | BTuple (binds, a) ->
       open_paren fmt;
@@ -424,11 +447,13 @@ let rec format_expr (fmt : Format.formatter) (print_a : 'a -> string) (e : 'a ex
       print_comma_sep fmt;
       help body;
       close_paren fmt
-  | ELambda (binds, body, a) ->
+  | ELambda (binds, body, typ, a) ->
       open_label fmt "ELam" (print_a a);
       open_paren fmt;
       print_list fmt (fun fmt -> format_bind fmt print_a) binds print_comma_sep;
       close_paren fmt;
+      pp_print_string fmt " -> ";
+      pp_print_string fmt (string_of_type typ);
       pp_print_string fmt ":";
       pp_print_space fmt ();
       help body;
@@ -437,7 +462,7 @@ let rec format_expr (fmt : Format.formatter) (print_a : 'a -> string) (e : 'a ex
 
 let format_decl (fmt : Format.formatter) (print_a : 'a -> string) (d : 'a decl) : unit =
   match d with
-  | DFun (name, args, body, a) ->
+  | DFun (name, args, body, typ, a) ->
       open_label fmt "DFun" (print_a a);
       pp_print_string fmt ("Name: " ^ name);
       print_comma_sep fmt;
@@ -446,6 +471,8 @@ let format_decl (fmt : Format.formatter) (print_a : 'a -> string) (d : 'a decl) 
       print_list fmt (fun fmt -> format_bind fmt print_a) args print_comma_sep;
       close_paren fmt;
       print_comma_sep fmt;
+      pp_print_string fmt "Output Type: ";
+      pp_print_string fmt (string_of_type typ);
       pp_print_string fmt "Body: ";
       open_paren fmt;
       format_expr fmt print_a body;

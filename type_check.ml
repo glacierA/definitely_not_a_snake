@@ -88,20 +88,57 @@ let type_check_tuple_access
   | _ -> raise (InternalCompilerError "Type of tuple expression is not a tuple")
 ;;
 
+(*TODO: Create real error type*)
+
+let get_bind_env_additions bind =
+  let names_types_sources = get_names_and_types bind in
+  List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
+;;
+
+let get_binding_env_additions (bind, _, _) =
+  let names_types_sources = get_names_and_types bind in
+  List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
+;;
+
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
-      let type_check_result = type_check_expr [] body TyAny in
-      match type_check_result with
+      let env, errs = type_check_groups defns in
+      let type_check_errs = type_check_expr env body TyAny in
+      let all_errs = errs @ type_check_errs in
+      match all_errs with
       | [] -> Ok prog
       | errs -> Error errs )
+
+and type_check_decl (env : (string * typ) list) (decl : sourcespan decl) : exn list =
+  let (DFun (_, binds, body, typ, _)) = decl in
+  let bindings = List.concat (List.map get_bind_env_additions binds) in
+  let env' = bindings @ env in
+  type_check_expr env' body typ
+
+and type_check_group (decls : sourcespan decl list) : (string * typ) list * exn list =
+  let get_name_typ decl =
+    let (DFun (name, binds, _, typ, _)) = decl in
+    let arg_types = List.map get_type_of_bind binds in
+    (name, TyArr (arg_types, typ))
+  in
+  let func_types = List.map get_name_typ decls in
+  let err_lists = List.map (type_check_decl func_types) decls in
+  let errs = List.flatten err_lists in
+  (func_types, errs)
+
+and type_check_groups (decls : sourcespan decl list list) : (string * typ) list * exn list =
+  List.fold_right
+    (fun group (env, err) ->
+      let env2, err2 = type_check_group group in
+      (env @ env2, err @ err2) )
+    decls ([], [])
 
 and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
   (*
-  | EApp of 'a expr * 'a expr list * call_type * 'a
-  | ELambda of 'a bind list * 'a expr * 'a
+  
   | ELetRec of 'a binding list * 'a expr * 'a *)
   | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
   | EBool _, (TyBool | TyAny) -> [] (* by T-Bool *)
@@ -140,12 +177,8 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         let type_of_bind = get_type_of_bind bind in
         type_check_expr env expr type_of_bind
       in
-      let get_bind_env_additions (bind, _, _) =
-        let names_types_sources = get_names_and_types bind in
-        List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
-      in
       let bindings_errs = get_binding_errors first in
-      let env' = get_bind_env_additions first @ env in
+      let env' = get_binding_env_additions first @ env in
       bindings_errs @ type_check_expr env' (ELet (rest, body, source)) typ
   | ETuple (exprs, _), TyAny ->
       let expr_errs = List.map (fun expr -> type_check_expr env expr TyAny) exprs in
@@ -169,7 +202,6 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let tup_err = type_check_expr env tup_expr TyAny in
       if List.length tup_err = 0 then
         type_check_tuple_access env tup_expr n typ
-      (*TODO: Create real error type*)
       else
         tup_err
   | ESetItem (tup_expr, ENumber (n, _), value, _), typ ->
@@ -178,7 +210,6 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let tup_and_val_err = tup_err @ val_err in
       if List.length tup_and_val_err = 0 then
         type_check_tuple_access env tup_expr n typ
-      (*TODO: Create real error type*)
       else
         tup_and_val_err
   | ESeq (fst, snd, _), typ ->
@@ -186,6 +217,11 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let fst_type_check = type_check_expr env fst TyAny in
       let snd_type_check = type_check_expr env snd typ in
       fst_type_check @ snd_type_check
+  | ELambda (args, body, func_typ, _), typ -> (
+      let env' = List.concat (List.map get_bind_env_additions args) @ env in
+      match typ with
+      | _ -> [] )
+  | EApp (func_expr, arg_exprs, _, _), typ -> []
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       failwith "Type error occurred"

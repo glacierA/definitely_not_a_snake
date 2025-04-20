@@ -66,7 +66,7 @@ let is_bname bind =
 ;;
 
 let fun_name_and_meta decl =
-  let (DFun (fun_name, _, _, meta)) = decl in
+  let (DFun (fun_name, _, _, _, meta)) = decl in
   (fun_name, meta)
 ;;
 
@@ -147,7 +147,7 @@ and wf_expr var_env expr =
   | EPrim1 (_, expr, _) -> wf_subEs [expr]
   | EPrim2 (_, expr1, expr2, _) -> wf_subEs [expr1; expr2]
   | EIf (cond, thn, els, _) -> wf_subEs [cond; thn; els]
-  | ELambda (binds, body, _) ->
+  | ELambda (binds, body, _, _) ->
       let arg_names = get_name_binds binds in
       check_unique_names arg_names @ wf_expr (arg_names @ var_env) body
   | EApp (func, arg_exprs, _, _) -> wf_exprs (func :: arg_exprs)
@@ -158,7 +158,7 @@ and wf_expr var_env expr =
 and wf_decls decls =
   let group_fun_names = List.map fun_name_and_meta decls in
   let wf_decl d =
-    let (DFun (name, args, body, source)) = d in
+    let (DFun (name, args, body, _, source)) = d in
     let all_arg_names = (name, source) :: get_name_binds args in
     check_unique_names all_arg_names @ wf_expr (all_arg_names @ group_fun_names) body
   in

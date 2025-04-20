@@ -65,14 +65,14 @@ let desugar (p : sourcespan program) : unit program =
   and helpG g = List.map helpD g
   and helpD d =
     match d with
-    | DFun (name, args, body, _) ->
+    | DFun (name, args, body, typ, _) ->
         let untagged_binds = List.map untagB args in
         let desugared_body = helpE body in
         let new_args, body_with_tuple_binds =
           List.fold_left destructure_bind ([], desugared_body) untagged_binds
         in
         (* TODO: FIX TyBlank with real type *)
-        (BName (name, TyBlank, ()), ELambda (new_args, body_with_tuple_binds, ()), ())
+        (BName (name, TyBlank, ()), ELambda (new_args, body_with_tuple_binds, typ, ()), ())
   and helpE e =
     match e with
     | ESeq (e1, e2, _) -> ELet ([(BBlank (), helpE e1, ())], helpE e2, ())
@@ -95,13 +95,13 @@ let desugar (p : sourcespan program) : unit program =
         in
         EApp (helpE name, List.map helpE args, call_type, ())
     | ELet ([], body, _) -> helpE body
-    | ELambda (binds, body, _) ->
+    | ELambda (binds, body, typ, _) ->
         let untagged_binds = List.map untagB binds in
         let desugared_body = helpE body in
         let destructured_binds, body_with_destructured_tuples =
           List.fold_left destructure_bind ([], desugared_body) untagged_binds
         in
-        ELambda (destructured_binds, body_with_destructured_tuples, ())
+        ELambda (destructured_binds, body_with_destructured_tuples, typ, ())
     | ELet ((bind, expr, _) :: rest, body, source) ->
         let untagged_bind = untagB bind in
         let untagged_expr = helpE expr in
