@@ -1,2 +1,2 @@
-let x: (int * bool * int) = (3, true, 5) in
+let x: (int * bool * (bool * bool)) = (3, true, (true, true)) in
 x
