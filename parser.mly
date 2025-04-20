@@ -106,12 +106,12 @@ binop_operand :
   // Lambdas
   | LPARENNOSPACE LAMBDA LPARENNOSPACE binds RPAREN ARROW typ COLON expr RPAREN { ELambda($4, $9, $7, full_span()) }
   | LPARENNOSPACE LAMBDA LPARENSPACE binds RPAREN ARROW typ COLON expr RPAREN { ELambda($4, $9, $7, full_span()) }
-  | LPARENNOSPACE LAMBDA LPARENNOSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $6, $4, full_span()) }
-  | LPARENNOSPACE LAMBDA LPARENSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $6, $4, full_span()) }
+  | LPARENNOSPACE LAMBDA LPARENNOSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
+  | LPARENNOSPACE LAMBDA LPARENSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
   | LPARENSPACE LAMBDA LPARENNOSPACE binds RPAREN ARROW typ COLON expr RPAREN { ELambda($4, $9, $7, full_span()) }
   | LPARENSPACE LAMBDA LPARENSPACE binds RPAREN ARROW typ COLON expr RPAREN { ELambda($4, $9, $7, full_span()) }
-  | LPARENSPACE LAMBDA LPARENNOSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $6, $4, full_span()) }
-  | LPARENSPACE LAMBDA LPARENSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $6, $4, full_span()) }
+  | LPARENSPACE LAMBDA LPARENNOSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
+  | LPARENSPACE LAMBDA LPARENSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
   // Simple cases
   | const { $1 }
   | id { $1 }
