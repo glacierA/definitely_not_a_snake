@@ -14,7 +14,7 @@ let gensym =
 let combine_binding (inner_expr : unit expr) (binding : unit binding) =
   match binding with
   | BBlank _, expr, () -> ESeq (expr, inner_expr, ())
-  | BName (name, ()), expr, _ -> ELet ([(BName (name, ()), expr, ())], inner_expr, ())
+  | BName (name, typ, ()), expr, _ -> ELet ([(BName (name, typ, ()), expr, ())], inner_expr, ())
   | BTuple _, _, () ->
       raise (InternalCompilerError "BTuples Should be desugared by this point in time")
 ;;
@@ -22,11 +22,12 @@ let combine_binding (inner_expr : unit expr) (binding : unit binding) =
 let rec bind_to_binding (bind : unit bind) (expr : unit expr) : unit binding list =
   match bind with
   | BBlank _ -> [(BBlank (), expr, ())]
-  | BName (id, _) -> [(BName (id, ()), expr, ())]
+  | BName (id, typ, _) -> [(BName (id, typ, ()), expr, ())]
   | BTuple (binds, _) ->
       let tuple_name = gensym "tuple" in
       let tuple_id = EId (tuple_name, ()) in
-      let tuple_binding = (BName (tuple_name, ()), expr, ()) in
+      (* TODO: FIX TyBlank with real type *)
+      let tuple_binding = (BName (tuple_name, TyBlank, ()), expr, ()) in
       let get_expr idx = EGetItem (tuple_id, ENumber (Int64.of_int idx, ()), ()) in
       let bindings =
         List.mapi (fun idx inner_bind -> bind_to_binding inner_bind (get_expr idx)) binds
@@ -43,7 +44,8 @@ let destructure_bind (old_binds, old_body) bind =
   | BBlank _ | BName _ -> (old_binds @ [bind], old_body)
   | BTuple (_, _) ->
       let arg_name = gensym "arg_" in
-      let new_bind = BName (arg_name, ()) in
+      (* TODO: FIX TyBlank with real type *)
+      let new_bind = BName (arg_name, TyBlank, ()) in
       let arg_id = EId (arg_name, ()) in
       let bindings = bind_to_binding bind arg_id in
       (new_bind :: old_binds, List.fold_left combine_binding old_body bindings)
@@ -69,7 +71,8 @@ let desugar (p : sourcespan program) : unit program =
         let new_args, body_with_tuple_binds =
           List.fold_left destructure_bind ([], desugared_body) untagged_binds
         in
-        (BName (name, ()), ELambda (new_args, body_with_tuple_binds, ()), ())
+        (* TODO: FIX TyBlank with real type *)
+        (BName (name, TyBlank, ()), ELambda (new_args, body_with_tuple_binds, ()), ())
   and helpE e =
     match e with
     | ESeq (e1, e2, _) -> ELet ([(BBlank (), helpE e1, ())], helpE e2, ())

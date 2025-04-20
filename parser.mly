@@ -1,5 +1,6 @@
 %{
 open Exprs
+open Types
 
 let full_span() = (Parsing.symbol_start_pos (), Parsing.symbol_end_pos ())
 let tok_span(start, endtok) = (Parsing.rhs_start_pos start, Parsing.rhs_end_pos endtok)
@@ -8,7 +9,7 @@ let tok_span(start, endtok) = (Parsing.rhs_start_pos start, Parsing.rhs_end_pos 
 
 %token <int64> NUM
 %token <string> ID
-%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE
+%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL
 
 %right SEMI
 %left COLON COLONEQ
@@ -131,8 +132,10 @@ blankbind :
   | UNDERSCORE %prec SEMI { BBlank(full_span()) }
 
 namebind :
-  | ID %prec SEMI { BName($1, full_span()) }
-  | SHADOW ID %prec SEMI { BName($2, full_span()) }
+  | ID COLON NIL %prec SEMI { BName($1, TyNil, full_span()) }
+  | ID COLON BOOL %prec SEMI { BName($1, TyBool, full_span()) }
+  | ID COLON INT %prec SEMI { BName($1, TyInt, full_span()) }
+  | SHADOW ID %prec SEMI { BName($2, TyBlank, full_span()) }
 
 declgroup :
   | decl { [$1] }

@@ -567,15 +567,6 @@ let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt 
   (prog, organized_envs)
 ;;
 
-let add_args_to_env (args : string list) (env : arg name_envt) : arg name_envt =
-  let rec add_args_to_env args offset env =
-    match args with
-    | [] -> env
-    | first :: rest -> add_args_to_env rest (offset + 1) ((first, RegOffset (offset, RBP)) :: env)
-  in
-  add_args_to_env args 3 env
-;;
-
 let get_first_n_elements list n =
   let rec get_first_n_elements list acc n =
     match (n, list) with
@@ -1157,7 +1148,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
   let equal_decl =
     DFun
       ( "equal",
-        [BName ("first", source); BName ("second", source)],
+        [BName ("first", TyVar "$tau1", source); BName ("second", TyVar "$tau1", source)],
         EApp
           (EId ("?equal", source), [EId ("first", source); EId ("second", source)], Native, source),
         source )
@@ -1165,7 +1156,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
   let print_decl =
     DFun
       ( "print",
-        [BName ("first", source)],
+        [BName ("first", TyVar "$tau1", source)],
         EApp (EId ("?print", source), [EId ("first", source)], Native, source),
         source )
   in

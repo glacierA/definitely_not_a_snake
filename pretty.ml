@@ -83,7 +83,7 @@ let name_of_op2 op =
 let rec string_of_bind (b : 'a bind) : string =
   match b with
   | BBlank _ -> "_"
-  | BName (name, _) -> name
+  | BName (name, _, _) -> name (* TODO: STRING OF TYPE HERE*)
   | BTuple (binds, _) -> "(" ^ ExtString.String.join ", " (List.map string_of_bind binds) ^ ")"
 ;;
 
@@ -311,8 +311,9 @@ let rec format_bind (fmt : Format.formatter) (print_a : 'a -> string) (b : 'a bi
   | BBlank a ->
       pp_print_string fmt "#BLANK# : ";
       pp_print_string fmt (maybe_angle (print_a a))
-  | BName (x, a) ->
+  | BName (x, _, a) ->
       pp_print_string fmt x;
+      (* TODO: PRINT TYPE WHEN STRING OF TYPE IS REAL *)
       pp_print_string fmt (maybe_angle (print_a a))
   | BTuple (binds, a) ->
       open_paren fmt;

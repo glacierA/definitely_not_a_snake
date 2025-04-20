@@ -17,9 +17,9 @@ let rename (p : tag program) : tag program =
   and helpB env b =
     match b with
     | BBlank _ -> (b, env)
-    | BName (name, tag) ->
+    | BName (name, typ, tag) ->
         let name' = sprintf "%s_%d" name tag in
-        (BName (name', tag), (name, name') :: env)
+        (BName (name', typ, tag), (name, name') :: env)
     | BTuple (binds, tag) ->
         let binds', env' = helpBS env binds in
         (BTuple (binds', tag), env')

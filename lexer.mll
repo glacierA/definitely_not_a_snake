@@ -20,6 +20,8 @@ let signed_int = dec_digit+ | ('-' dec_digit+)
 
 let ident = ['a'-'z' 'A'-'Z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
 
+(* let type_annotation = ['a'-'z']['a'-'z' 'A'-'Z' '0'-'9' '_']* *)
+
 let blank = [' ' '\t']+
 
 let tyident = "'"['a'-'z' 'A'-'Z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
@@ -39,6 +41,8 @@ rule token = parse
   | signed_int as x { NUM (Int64.of_string x) }
   | ":=" { COLONEQ }
   | ":" { COLON }
+  | "bool" { BOOL }
+  | "int" { INT }
   | "def" { DEF }
   | "and" { ANDDEF }
   | "printStack" { PRINTSTACK }

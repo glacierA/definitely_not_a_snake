@@ -1,4 +1,5 @@
 open Printf
+open Types
 
 let show_debug_print = ref false
 
@@ -52,7 +53,7 @@ type shortcircuit =
 
 type 'a bind =
   | BBlank of 'a
-  | BName of string * 'a
+  | BName of string * typ * 'a
   | BTuple of 'a bind list * 'a
 
 type alloc_strategy =
@@ -219,9 +220,9 @@ let rec map_tag_E (f : 'a -> 'b) (e : 'a expr) =
 and map_tag_B (f : 'a -> 'b) b =
   match b with
   | BBlank tag -> BBlank (f tag)
-  | BName (x, ax) ->
+  | BName (x, typ, ax) ->
       let tag_ax = f ax in
-      BName (x, tag_ax)
+      BName (x, typ, tag_ax)
   | BTuple (binds, t) ->
       let tag_tup = f t in
       BTuple (List.map (map_tag_B f) binds, tag_tup)
@@ -297,7 +298,7 @@ and untagE e =
 and untagB b =
   match b with
   | BBlank _ -> BBlank ()
-  | BName (x, _) -> BName (x, ())
+  | BName (x, typ, _) -> BName (x, typ, ())
   | BTuple (binds, _) -> BTuple (List.map untagB binds, ())
 
 and untagD d =

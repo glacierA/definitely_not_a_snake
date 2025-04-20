@@ -27,7 +27,7 @@ type 'a anf_bind =
 
 let bind_to_name bind =
   match bind with
-  | BName (name, _) -> name
+  | BName (name, _, _) -> name
   | _ -> raise (InternalCompilerError "Bindings should be desugared into names")
 ;;
 
@@ -51,7 +51,7 @@ let rec helpC (e : tag expr) : unit cexpr * unit anf_bind list =
       let exp_ans, exp_setup = helpC exp in
       let body_ans, body_setup = helpC (ELet (rest, body, pos)) in
       (body_ans, exp_setup @ [BSeq exp_ans] @ body_setup)
-  | ELet ((BName (bind, _), exp, _) :: rest, body, pos) ->
+  | ELet ((BName (bind, _, _), exp, _) :: rest, body, pos) ->
       let exp_ans, exp_setup = helpC exp in
       let body_ans, body_setup = helpC (ELet (rest, body, pos)) in
       (body_ans, exp_setup @ [BLet (bind, exp_ans)] @ body_setup)
@@ -114,7 +114,7 @@ and helpI (e : tag expr) : unit immexpr * unit anf_bind list =
       let _, exp_setup = helpI exp in
       let body_ans, body_setup = helpI (ELet (rest, body, pos)) in
       (body_ans, exp_setup @ body_setup)
-  | ELet ((BName (bind, _), exp, _) :: rest, body, pos) ->
+  | ELet ((BName (bind, _, _), exp, _) :: rest, body, pos) ->
       let exp_ans, exp_setup = helpC exp in
       let body_ans, body_setup = helpI (ELet (rest, body, pos)) in
       (body_ans, exp_setup @ [BLet (bind, exp_ans)] @ body_setup)

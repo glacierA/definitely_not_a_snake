@@ -15,6 +15,7 @@
   runner
   lexer
   parser
+  types
   type_check
   utils
   well_formed)

@@ -1,9 +1,7 @@
-open Compile
 open Runner
 open OUnit2
 open Pretty
 open Exprs
-open Errors
 
 let t name program input alloc_strat expected =
   name >:: test_run ~args:[] ~std_input:input alloc_strat program name expected

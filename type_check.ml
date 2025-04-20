@@ -1,39 +1,79 @@
 open Exprs
 open Phases
+open Types
 
-type 'a typ =
-  | TyVar of string * 'a (* type variables like tau_1 *)
-  | TyCon of string * 'a (* type constants like Int or Bool *)
-  | TyArr of 'a typ list * 'a typ (* Arrow types, containing argument types and return type *)
-  | TyBlank of 'a (* the programmer didn't write down a type at all *)
-  (* for later use *)
-  | TyApp of 'a typ * 'a typ list
-(* Type applications, like `int list`, if we add them *)
-(* TODO: REMOVE THIS BRANCH BC NO POLYMORPHIC TYPES*)
+let rec get_names_and_types bind =
+  match bind with
+  | BBlank _ -> []
+  | BName (name, typ, source) -> [(name, typ, source)]
+  | BTuple (binds, _) -> List.concat (List.map get_names_and_types binds)
+;;
+
+let rec get_type_of_bind bind =
+  match bind with
+  | BBlank _ -> TyAny
+  | BName (_, typ, _) -> typ
+  | BTuple (binds, _) -> TyTup (List.map get_type_of_bind binds)
+;;
 
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
-      let type_check_result = type_check_expr [] body (TyBlank ()) in
+      let type_check_result = type_check_expr [] body TyAny in
       match type_check_result with
-      | Ok _ -> Ok prog
-      | Error errs -> Error errs )
+      | [] -> Ok prog
+      | errs -> Error errs )
 
-and type_check_expr (env : (string * unit typ) list) (e : sourcespan expr) (typ : unit typ) :
-    sourcespan expr fallible =
-  let result =
-    match e, typ with
-    | _, TyBlank _ -> failwith "Program is not fully annotated, and cannot be typechecked"
-    | ENum _, TyCon("Int", _) -> exp (* by T-Int *)
-    | EBool _, TyCon("Bool", _) -> exp (* by T-Bool *)
-    | EPrim2(Less, e1, e2, loc), TyCon("Bool", _) ->
-      type_check_exp env e1 (TyCon("Int", ()));
-      type_check_exp env e2 (TyCon("Int", ()));
-      exp (* by T-LessThan *)
-    | ...
-    | _, _ ->
+and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
+  match (expr, typ) with
+  | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
+  (*   | ESeq of 'a expr * 'a expr * 'a
+  | ETuple of 'a expr list * 'a
+  | EGetItem of 'a expr * 'a expr * 'a
+  | ESetItem of 'a expr * 'a expr * 'a expr * 'a
+  | EApp of 'a expr * 'a expr list * call_type * 'a
+  | ELambda of 'a bind list * 'a expr * 'a
+  | ELetRec of 'a binding list * 'a expr * 'a *)
+  | ENumber _, TyInt -> [] (* by T-Int *)
+  | EBool _, TyBool -> [] (* by T-Bool *)
+  | ENil _, TyNil -> []
+  | EId (id, _), typ ->
+      let type_of_id = List.assoc id env in
+      if typ = type_of_id then
+        []
+      else
+        [failwith "THIS SHOULD BE A TYPE ERROR"]
+  | EIf (cond, thn, els, _), typ ->
+      let cond_errs = type_check_expr env cond TyBool in
+      let thn_errs = type_check_expr env thn typ in
+      let els_errs = type_check_expr env els typ in
+      cond_errs @ thn_errs @ els_errs
+  | EPrim1 (Not, e, _), TyBool -> type_check_expr env e TyBool
+  | EPrim1 (PrintStack, e, _), TyVar "$tau1" -> type_check_expr env e (TyVar "$tau1")
+  | EPrim1 ((Add1 | Sub1), e, _), TyInt -> type_check_expr env e TyInt
+  | EPrim1 ((IsBool | IsNum | IsTuple), e, _), TyAny -> type_check_expr env e TyAny
+  | EPrim2 (Eq, e1, e2, _), TyBool ->
+      type_check_expr env e1 (TyVar "$tau1") @ type_check_expr env e2 (TyVar "$tau1")
+  | EPrim2 ((And | Or), e1, e2, _), TyBool ->
+      type_check_expr env e1 TyBool @ type_check_expr env e2 TyBool
+  | EPrim2 ((Plus | Minus | Times), e1, e2, _), TyInt ->
+      type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
+  | EPrim2 ((Less | LessEq | GreaterEq | Greater), e1, e2, _), TyBool ->
+      type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
+  | ELet (bindings, body, _), typ ->
+      let get_binding_errors (bind, expr, _) =
+        let type_of_bind = get_type_of_bind bind in
+        type_check_expr env expr type_of_bind
+      in
+      let get_bind_env_additions (bind, _, _) =
+        let names_types_sources = get_names_and_types bind in
+        List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
+      in
+      let bindings_errs = List.concat (List.map get_binding_errors bindings) in
+      let env' = List.concat (List.map get_bind_env_additions (List.rev bindings)) in
+      let body_errs = type_check_expr env' body typ in
+      bindings_errs @ body_errs
+  | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       failwith "Type error occurred"
-  in
-  Ok e
 ;;

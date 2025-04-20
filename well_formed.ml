@@ -244,7 +244,7 @@ open Utils
 let rec get_names bind =
   match bind with
   | BBlank _ -> []
-  | BName (name, source) -> [(name, source)]
+  | BName (name, _, source) -> [(name, source)]
   | BTuple (binds, _) -> List.concat (List.map get_names binds)
 ;;
 
@@ -288,7 +288,7 @@ let get_bind_loc (bind : sourcespan bind) : sourcespan =
   match bind with
   | BBlank loc -> loc
   | BTuple (_, loc) -> loc
-  | BName (_, loc) -> loc
+  | BName (_, _, loc) -> loc
 ;;
 
 let is_lambda expr =
@@ -326,7 +326,7 @@ and wf_letrec bindings body env =
     match bind with
     | BBlank _ -> raise (InternalCompilerError "BBlank does not have a name")
     | BTuple _ -> raise (InternalCompilerError "BTuple does not have a name")
-    | BName (name, _) -> name
+    | BName (name, _, _) -> name
   in
   let get_name_source_pairs binds =
     let bnames = List.filter is_bname binds in
@@ -338,7 +338,7 @@ and wf_letrec bindings body env =
   let bind_type_errs binding =
     match binding with
     | BName _, ELambda _, _ -> []
-    | BName (name, _), _, source -> [ShouldBeFunction (name, source)]
+    | BName (name, _, _), _, source -> [ShouldBeFunction (name, source)]
     | bind, _, _ -> [LetRecNonFunction (bind, get_bind_loc bind)]
   in
   let binds = List.map (fun (bind, _, _) -> bind) bindings in
