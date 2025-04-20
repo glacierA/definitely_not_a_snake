@@ -1,6 +1,7 @@
 open Errors
 open Exprs
 open Phases
+open Pretty
 open Types
 
 let rec get_names_and_types bind =
@@ -287,7 +288,10 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
                 List.map mismatch_err mismatched_types
               else
                 [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
-          | _ -> [InternalCompilerError "Expected a function type but got"]
+          | _ ->
+              [ InternalCompilerError
+                  (Printf.sprintf "Expected a function type but got %s"
+                     (string_of_type type_of_func) ) ]
         else
           arg_errs
       else
