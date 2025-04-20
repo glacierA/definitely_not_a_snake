@@ -137,10 +137,11 @@ typ:
   | NIL { TyNil }
   | BOOL { TyBool }
   | INT { TyInt }
-  | tuple_typ { $1 }
-  | func_typ { $1 }
   | LPARENSPACE typ RPAREN { $2 }
   | LPARENNOSPACE typ RPAREN { $2 }
+  | tuple_typ { $1 }
+  | func_typ { $1 }
+
 
 tuple_typs:
   | typ { [$1] }
@@ -150,7 +151,6 @@ tuple_typ:
   // | LPARENNOSPACE RPAREN { TyTup([]) }
   // | LPARENSPACE RPAREN { TyTup([]) }
   | typ TIMES tuple_typs  { TyTup($1::$3) }
-  | typ TIMES tuple_typs { TyTup($1::$3) }
 
 func_typs:
   | typ { [$1] }
