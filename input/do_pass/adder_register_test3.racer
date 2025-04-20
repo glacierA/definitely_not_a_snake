@@ -1,2 +1,2 @@
-let apple = (let apple = add1(3), butt = apple in sub1(butt))
+let apple: int = (let apple: int = add1(3), butt: int = apple in sub1(butt))
 in apple
