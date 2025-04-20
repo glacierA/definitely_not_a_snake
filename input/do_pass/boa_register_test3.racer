@@ -1,2 +1,2 @@
-let x = 5, y = (1 + 1), z = 3, w = 5 in
+let x: int = 5, y: int = (1 + 1), z: int = 3, w: int = 5 in
 -1 * ((z * w) + (x * y))
