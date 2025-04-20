@@ -269,7 +269,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         | _ -> [InternalCompilerError "Expected a function type but got"]
       else
         arg_errs
-  | EApp (func_expr, arg_exprs, Snake, _), typ ->
+  | EApp (func_expr, arg_exprs, (Unknown | Snake), _), typ ->
       let func_err = type_check_expr env func_expr TyAny in
       if List.length func_err = 0 then
         let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
