@@ -236,6 +236,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let lambda_errs =
         match typ with
         | TyArr (typ_args, output_type) ->
+            (* failwith (Printf.sprintf "%s" (string_of_type typ)); *)
             let arg_length = List.length args in
             let typ_arg_length = List.length typ_args in
             if arg_length = typ_arg_length then
@@ -247,7 +248,10 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
               List.map mismatch_err mismatched_types
             else
               [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
-        | TyAny -> []
+        | TyAny -> [raise (InternalCompilerError "ERROR PLZ 1")]
+        | TyBlank -> [raise (InternalCompilerError "ERROR PLZ 2")]
+        | TyVar _ -> [raise (InternalCompilerError "ERROR PLZ 3")]
+        | TyTup args -> [InternalCompilerError (Printf.sprintf "ERROR PLZ 4 %d" (List.length args))]
         | _ -> [TypeError (typ, expr)]
       in
       lambda_errs @ body_errs
