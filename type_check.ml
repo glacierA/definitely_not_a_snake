@@ -42,7 +42,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         try List.assoc id env
         with _ -> raise (Errors.InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
       in
-      if typ = type_of_id then
+      if typ = TyAny || typ = type_of_id then
         []
       else
         [failwith "THIS SHOULD BE A TYPE ERROR"]
