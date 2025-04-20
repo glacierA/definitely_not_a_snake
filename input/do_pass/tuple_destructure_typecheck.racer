@@ -1,2 +1,2 @@
-let (a: int, b: bool, c: int) = (4, false || true, 10) in
-(a, b, c)
+let (a: int, (b: bool, c: bool, d: int), e: int) = (4, (false || true, true && false, 3 - 2), 10) in
+(a, b, c, d, e)
