@@ -222,7 +222,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       match typ with
       | _ -> [] )
   | EApp (func_expr, arg_exprs, _, _), typ -> []
-  | _, _ ->
+  | _, typ ->
       (* if none of the rules above worked, then we don't typecheck *)
-      failwith "Type error occurred"
+      [TypeError (typ, get_tag_E expr)]
 ;;

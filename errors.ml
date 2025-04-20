@@ -27,7 +27,9 @@ exception InternalCompilerError of string (* Major failure: message to show *)
 
 exception LetRecNonFunction of sourcespan bind * sourcespan (* name binding, where defined *)
 
-exception ShouldBeFunction of string * sourcespan (* name, where defined, actual typ *)
+exception ShouldBeFunction of string * sourcespan (* name, where defined *)
+
+exception TypeError of typ * sourcespan (* expected type, at location *)
 
 exception
   DeclArity of string * int * int * sourcespan (* name, num args, num types, where defined *)
@@ -47,6 +49,7 @@ let known_compiletime_exn exn =
    |ShouldBeFunction _
    |LetRecNonFunction _
    |Unsupported _
+   |TypeError _
    |Arity _ -> true
   | _ -> false
 ;;
@@ -84,6 +87,8 @@ let print_error exn =
   | LetRecNonFunction (bind, loc) ->
       sprintf "Binding error at %s: Let-rec expected a name binding to a lambda; got %s"
         (string_of_sourcespan loc) (string_of_bind bind)
+  | TypeError (typ, loc) ->
+      sprintf "The type %s, was expected at" (string_of_typ typ) (string_of_sourcespan loc)
   | _ -> sprintf "%s" (Printexc.to_string exn)
 ;;
 
