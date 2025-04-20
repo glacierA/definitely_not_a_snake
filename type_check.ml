@@ -251,7 +251,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         | TyAny -> [raise (InternalCompilerError "ERROR PLZ 1")]
         | TyBlank -> [raise (InternalCompilerError "ERROR PLZ 2")]
         | TyVar _ -> [raise (InternalCompilerError "ERROR PLZ 3")]
-        | TyTup args -> [InternalCompilerError (Printf.sprintf "ERROR PLZ 4 %d" (List.length args))]
+        (* | _-> [InternalCompilerError (Printf.sprintf "ERROR PLZ 4 %d" (List.length args))] *)
         | _ -> [TypeError (typ, expr)]
       in
       lambda_errs @ body_errs
