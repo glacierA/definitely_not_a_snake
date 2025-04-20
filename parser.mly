@@ -135,6 +135,20 @@ typ:
   | NIL { TyNil }
   | BOOL { TyBool }
   | INT { TyInt }
+  | tuple_typ { $1 }
+
+typs:
+  | typ { [$1] }
+  | typ TIMES typs { $1::$3 }
+
+tuple_typ:
+  | LPARENNOSPACE RPAREN { TyTup([]) }
+  | LPARENSPACE RPAREN { TyTup([]) }
+  | LPARENNOSPACE typ RPAREN { TyTup([$2]) }
+  | LPARENSPACE typ RPAREN { TyTup([$2]) }
+  | LPARENNOSPACE typ TIMES typs RPAREN { TyTup($2::$4) }
+  | LPARENSPACE typ TIMES typs RPAREN { TyTup($2::$4) }
+
 
 namebind :
   | ID COLON typ %prec SEMI { BName($1, $3, full_span()) }
