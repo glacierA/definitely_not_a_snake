@@ -131,10 +131,13 @@ bind :
 blankbind :
   | UNDERSCORE %prec SEMI { BBlank(full_span()) }
 
+typ:
+  | NIL { TyNil }
+  | BOOL { TyBool }
+  | INT { TyInt }
+
 namebind :
-  | ID COLON NIL %prec SEMI { BName($1, TyNil, full_span()) }
-  | ID COLON BOOL %prec SEMI { BName($1, TyBool, full_span()) }
-  | ID COLON INT %prec SEMI { BName($1, TyInt, full_span()) }
+  | ID COLON typ %prec SEMI { BName($1, $3, full_span()) }
   | SHADOW ID %prec SEMI { BName($2, TyBlank, full_span()) }
 
 declgroup :
