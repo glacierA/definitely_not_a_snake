@@ -116,6 +116,29 @@ let mismatch_err (expected, actual) =
     (Printf.sprintf "Expected %s but got %s" (string_of_type expected) (string_of_type actual))
 ;;
 
+let remove_dups (typ_args : typ list) =
+  let rec remove_dups_acc typ_args acc =
+    match typ_args with
+    | [] -> acc
+    | first :: rest ->
+        if List.mem first acc then
+          remove_dups_acc rest acc
+        else
+          remove_dups_acc rest (acc @ [first])
+  in
+  remove_dups_acc typ_args []
+;;
+
+let rec replace_with (list : 'a list) (env : ('a * 'a) list) : 'a list =
+  match list with
+  | [] -> []
+  | first :: rest ->
+      if List.mem_assoc first env then
+        List.assoc first env :: replace_with rest env
+      else
+        first :: replace_with rest env
+;;
+
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
@@ -161,14 +184,28 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
     let type_of_args = List.map (type_of env) arg_exprs in
     match type_of_func with
     | TyArr (typ_args, out) ->
-        let expected_arity = List.length typ_args in
-        let actual_arity = List.length type_of_args in
-        if actual_arity = expected_arity then
-          let zipped_types = (expected_type, out) :: List.combine typ_args type_of_args in
-          let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
-          List.map mismatch_err mismatched_types
+        let parametric_args =
+          remove_dups
+            (List.filter
+               (fun arg ->
+                 match arg with
+                 | TyVar _ -> true
+                 | _ -> false )
+               typ_args )
+        in
+        if List.length parametric_args = List.length parametric_types then
+          let parametric_type_env = List.combine typ_args parametric_types in
+          let typ_args = replace_with typ_args parametric_type_env in
+          let expected_arity = List.length typ_args in
+          let actual_arity = List.length type_of_args in
+          if actual_arity = expected_arity then
+            let zipped_types = (expected_type, out) :: List.combine typ_args type_of_args in
+            let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
+            List.map mismatch_err mismatched_types
+          else
+            [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
         else
-          [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+          []
     | _ -> [TypeError (expected_type, expr)]
   else
     arg_errs
