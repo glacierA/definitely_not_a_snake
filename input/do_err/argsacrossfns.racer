@@ -1,5 +1,5 @@
-def f(a):
+def f(a: 'a) -> 'a:
 	a
-def g(b):
+def g(b: 'a) -> 'a:
 	a
-g(1)
+g<int>(1)

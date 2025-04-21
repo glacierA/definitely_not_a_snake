@@ -1,3 +1,3 @@
-def f(f):
-	let f = f in if f == f : let f = print(f) in f else: sub1(f)
-let f = 1 in f(f) + f(f)
+def f(f: int) -> int:
+	let f: int = f in if f == f : let f: int = print<int>(f) in f else: sub1(f)
+let f: int = 1 in f(f) + f(f)
