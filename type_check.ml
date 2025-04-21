@@ -179,11 +179,11 @@ and type_check_group (built_ins : (string * typ) list) (decls : sourcespan decl 
 and type_check_groups (built_ins : (string * typ) list) (decls : sourcespan decl list list) :
     (string * typ) list * exn list =
   let stuff =
-    List.fold_left
-      (fun (env, errs) decls ->
+    List.fold_right
+      (fun decls (env, errs) ->
         let env2, errs2 = type_check_group built_ins decls in
         (env2 @ env, errs2 @ errs) )
-      ([], []) decls
+      decls ([], [])
   in
   let types, errs = stuff in
   (built_ins @ types, errs)
