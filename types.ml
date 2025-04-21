@@ -19,5 +19,28 @@ let rec get_parametric_args (typ : typ) : string list =
   | TyVar name -> [name]
   | TyTup types -> List.flatten (List.map get_parametric_args types)
   | TyArr (args, out) -> List.flatten (List.map get_parametric_args (args @ [out]))
-  | TyApp (base_type, applied_types) -> failwith "NOT YET IMPLEMENTED"
+  | TyApp _ -> failwith "NOT YET IMPLEMENTED"
+;;
+
+let rec same_type (typ1 : typ) (typ2 : typ) : bool =
+  match (typ1, typ2) with
+  | TyAny, _ -> true
+  | _, TyAny -> true
+  | TyBlank, TyBlank -> true
+  | TyNil, TyNil -> true
+  | TyInt, TyInt -> true
+  | TyBool, TyBool -> true
+  | TyVar name1, TyVar name2 -> name1 = name2
+  | TyTup types1, TyTup types2 ->
+      if List.length types1 = List.length types2 then
+        List.for_all2 same_type types1 types2
+      else
+        false
+  | TyArr (args1, out1), TyArr (args2, out2) ->
+      if List.length args1 = List.length args2 then
+        List.for_all2 same_type args1 args2 && same_type out1 out2
+      else
+        false
+  | TyApp _, TyApp _ -> failwith "NOT YET IMPLEMENTED"
+  | _, _ -> false
 ;;

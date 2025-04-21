@@ -109,7 +109,7 @@ let get_binding_env_additions (bind, _, _) =
   List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
 ;;
 
-let same_type (expected, actual) = expected = actual || expected = TyAny
+let same_type (expected, actual) = same_type expected actual
 
 let mismatch_err (expected, actual) =
   InternalCompilerError
