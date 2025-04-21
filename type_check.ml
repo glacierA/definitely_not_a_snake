@@ -129,24 +129,29 @@ and type_check_decl (env : (string * typ) list) (decl : sourcespan decl) : exn l
   let env' = bindings @ env in
   type_check_expr env' body typ
 
-and type_check_group (decls : sourcespan decl list) : (string * typ) list * exn list =
+and type_check_group (env : (string * typ) list) (decls : sourcespan decl list) :
+    (string * typ) list * exn list =
   let get_name_typ decl =
     let (DFun (name, binds, _, typ, _)) = decl in
     let arg_types = List.map get_type_of_bind binds in
     (name, TyArr (arg_types, typ))
   in
   let func_types = List.map get_name_typ decls in
-  let err_lists = List.map (type_check_decl func_types) decls in
+  let env' = func_types @ env in
+  let err_lists = List.map (type_check_decl env') decls in
   let errs = List.flatten err_lists in
   (func_types, errs)
 
 and type_check_groups (env : (string * typ) list) (decls : sourcespan decl list list) :
     (string * typ) list * exn list =
-  List.fold_right
-    (fun group (env, err) ->
-      let env2, err2 = type_check_group group in
-      (env @ env2, err @ err2) )
-    decls (env, [])
+  let envs, errs =
+    List.fold_right
+      (fun group (env, err) ->
+        let env2, err2 = type_check_group env group in
+        (env @ env2, err @ err2) )
+      decls ([], [])
+  in
+  (env @ envs, errs)
 
 and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
   let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
