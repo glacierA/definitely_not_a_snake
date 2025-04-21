@@ -102,8 +102,10 @@ binop_operand :
   | binop_operand LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], [], Unknown, full_span()) }
   | binop_operand LESS GREATER LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $5, [], Unknown, full_span()) }
   | binop_operand LESS GREATER LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], [], Unknown, full_span()) }
-  | binop_operand LESS typs GREATER LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $6, $3, Unknown, full_span()) }
-  | binop_operand LESS typs GREATER LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], $3, Unknown, full_span()) }
+  | binop_operand LESS typ GREATER LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $6, [$3], Unknown, full_span()) }
+  | binop_operand LESS typ GREATER LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], [$3], Unknown, full_span()) }
+  | binop_operand LESS typ COMMA typs GREATER LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $8, $3::$5, Unknown, full_span()) }
+  | binop_operand LESS typ COMMA typs GREATER LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], $3::$5, Unknown, full_span()) }
   // Parentheses
   | LPARENSPACE expr RPAREN { $2 }
   | LPARENNOSPACE expr RPAREN { $2 }

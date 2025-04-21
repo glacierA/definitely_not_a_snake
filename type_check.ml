@@ -205,6 +205,12 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
           else
             [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
         else
+          let _ =
+            print_endline
+              (Printf.sprintf "Parametric Args: %s. Parametric Types: %s"
+                 (Pretty.join_types parametric_args)
+                 (Pretty.join_types parametric_types) )
+          in
           [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
     | _ -> [TypeError (expected_type, expr)]
   else
