@@ -102,7 +102,7 @@ let error_table =
     (err_SET_LOW_INDEX, 13L);
     (err_SET_NOT_NUM, 14L);
     (err_SET_HIGH_INDEX, 15L);
-    (err_CALL_NOT_CLOSURE, 16L) ]
+    (err_CALL_NOT_CLOSURE, 16L);
+    (err_CALL_ARITY_ERR, 17L);
+    (err_WRONG_DESTRUCTURE_SIZE, 18L) ]
 ;;
-(* (err_CALL_ARITY_ERR, 17L);
-    (err_WRONG_DESTRUCTURE_SIZE, 18L) ] *)
