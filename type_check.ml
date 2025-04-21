@@ -351,11 +351,11 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       in
       lambda_errs @ body_errs
   | EApp (func_expr, arg_exprs, typs, Native, _), typ ->
-      type_check_app env expr func_expr arg_exprs typs typ
+      type_check_app env func_expr arg_exprs typs typ
   | EApp (func_expr, arg_exprs, typs, (Unknown | Snake), _), typ ->
       let func_err = type_check_expr env func_expr TyAny in
       if List.length func_err = 0 then
-        type_check_app env expr func_expr arg_exprs typs typ
+        type_check_app env func_expr arg_exprs typs typ
       else
         func_err
   | ELetRec (bindings, body, _), typ ->
