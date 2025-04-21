@@ -1,6 +1,6 @@
 def map(a: ('a * 'a * 'a), f: ['a] -> 'b) -> ('b * 'b * 'b):
     let (x: 'a, y: 'a, z: 'a) = a in
-    (f<'a>(x), f<'a>(y), f<'a>(z))
+    (f(x), f(y), f(z))
 
 let tup1: int * int * int = (1, 10, 100) in
 let fun1: [int] -> bool = (lambda (x: int) -> bool: x < 50) in
