@@ -237,7 +237,17 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | EPrim1 ((Add1 | Sub1), e, _), (TyInt | TyAny) -> type_check_expr env e TyInt
   | EPrim1 ((IsBool | IsNum | IsTuple), e, _), (TyBool | TyAny) -> type_check_expr env e TyAny
   | EPrim2 (Eq, e1, e2, _), (TyBool | TyAny) ->
-      type_check_expr env e1 (TyVar "$tau1") @ type_check_expr env e2 (TyVar "$tau1")
+      let errs1 = type_check_expr env e1 TyAny in
+      let errs2 = type_check_expr env e2 TyAny in
+      if errs1 @ errs2 = [] then
+        let type_1 = type_of env e1 in
+        let type_2 = type_of env e2 in
+        if type_1 = type_2 then
+          []
+        else
+          [TypeError (type_2, e2)]
+      else
+        []
   | EPrim2 ((And | Or), e1, e2, _), (TyBool | TyAny) ->
       type_check_expr env e1 TyBool @ type_check_expr env e2 TyBool
   | EPrim2 ((Plus | Minus | Times), e1, e2, _), (TyInt | TyAny) ->
