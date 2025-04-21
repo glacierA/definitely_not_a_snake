@@ -1148,7 +1148,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
   let equal_decl =
     DFun
       ( "equal",
-        [BName ("first", TyVar "$tau1", source); BName ("second", TyVar "$tau1", source)],
+        [BName ("first", TyVar "$tau1", source); BName ("second", TyVar "$tau2", source)],
         EApp
           ( EId ("?equal", source),
             [EId ("first", source); EId ("second", source)],
