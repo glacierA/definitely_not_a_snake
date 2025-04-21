@@ -192,11 +192,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
     let type_of_args = List.map (type_of env) arg_exprs in
     match type_of_func with
     | TyArr (typ_args, out) ->
-        let parametric_args = remove_dups (List.flatten (List.map get_parametric_args typ_args)) in
-        if List.length parametric_args = List.length parametric_types then
-          let parametric_type_env = List.combine parametric_args parametric_types in
-          let typ_args = List.map (replace_with parametric_type_env) typ_args in
-          let out = replace_with parametric_type_env out in
+        let check_args typ_args out =
           let expected_arity = List.length typ_args in
           let actual_arity = List.length type_of_args in
           if actual_arity = expected_arity then
@@ -205,6 +201,15 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
             List.map mismatch_err mismatched_types
           else
             [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+        in
+        let parametric_args = remove_dups (List.flatten (List.map get_parametric_args typ_args)) in
+        if List.length parametric_args = List.length parametric_types then
+          let parametric_type_env = List.combine parametric_args parametric_types in
+          let typ_args = List.map (replace_with parametric_type_env) typ_args in
+          let out = replace_with parametric_type_env out in
+          check_args typ_args out
+        else if parametric_types = [] then
+          check_args typ_args out
         else
           let _ =
             print_endline
