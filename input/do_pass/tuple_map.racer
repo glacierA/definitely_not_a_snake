@@ -5,6 +5,6 @@ def map(a: ('a * 'a * 'a), f: ['a] -> 'b) -> ('b * 'b * 'b):
 let tup1: int * int * int = (1, 10, 100) in
 let fun1: [int] -> bool = (lambda (x: int) -> bool: x < 50) in
 let fun2: [bool] -> int = (lambda (b: bool) -> int: if b : 25 else: 100) in
-let app1: bool * bool * bool = map<int, bool>(tup1, fun1) in
+let app1: bool * bool * bool = map(tup1, fun1) in
 let app2: int * int * int = map<bool, int>(app1, fun2) in
 app2
