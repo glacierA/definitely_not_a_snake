@@ -1,4 +1,0 @@
-let add = (lambda (a, b): a + b) in 
-let y = (3, 2) in
-let x = add(y[0], y[1]) in 
-x
