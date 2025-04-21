@@ -298,7 +298,22 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
           arg_errs
       else
         func_err
-  | ELetRec (bindings, body, _), typ -> []
+  | ELetRec (bindings, body, _), typ ->
+      let get_name_typ (bind, _, _) =
+        match bind with
+        | BName (name, typ, _) -> (name, typ)
+        | _ -> raise (InternalCompilerError "LetRec should only have names")
+      in
+      let type_check_binding env (bind, body, _) =
+        match bind with
+        | BName (_, typ, _) -> type_check_expr env body typ
+        | _ -> raise (InternalCompilerError "LetRec should only have names")
+      in
+      let env' = List.map get_name_typ bindings in
+      let err_lists = List.map (type_check_binding env') bindings in
+      let errs = List.flatten err_lists in
+      let body_errs = type_check_expr env' body typ in
+      errs @ body_errs
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       [TypeError (typ, expr)]
