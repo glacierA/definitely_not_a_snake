@@ -334,6 +334,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
               List.map mismatch_err mismatched_types
             else
               [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+        | TyAny -> []
         | _ -> [TypeError (typ, expr)]
       in
       lambda_errs @ body_errs

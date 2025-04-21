@@ -1,1 +1,1 @@
-print((1, 2, 3, 4, 5, true, (1, 2)))
+print<int * int * int * int * int * bool * (int * int)>((1, 2, 3, 4, 5, true, (1, 2)))
