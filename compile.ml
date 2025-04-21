@@ -1148,11 +1148,11 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
   let equal_decl =
     DFun
       ( "equal",
-        [BName ("first", TyVar "$tau1", source); BName ("second", TyVar "$tau2", source)],
+        [BName ("first", generic_type, source); BName ("second", generic_type, source)],
         EApp
           ( EId ("?equal", source),
             [EId ("first", source); EId ("second", source)],
-            [TyVar "$tau1"],
+            [generic_type],
             Native,
             source ),
         TyBool,
@@ -1161,9 +1161,9 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
   let print_decl =
     DFun
       ( "print",
-        [BName ("first", TyVar "$tau1", source)],
-        EApp (EId ("?print", source), [EId ("first", source)], [TyVar "$tau1"], Native, source),
-        TyVar "$tau1",
+        [BName ("first", generic_type, source)],
+        EApp (EId ("?print", source), [EId ("first", source)], [generic_type], Native, source),
+        generic_type,
         source )
   in
   (* let print_stack_decl =
