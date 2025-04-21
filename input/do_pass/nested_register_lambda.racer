@@ -1,5 +1,5 @@
 let x: [int, int] -> int = (lambda (x: int, y: int) -> int: 
-            let z = (lambda (a): let b = 10 in a + b) in
+            let z: [int] -> int = (lambda (a: int) -> int: let b = 10 in a + b) in
             z(x) + z(y)
             )
     in
