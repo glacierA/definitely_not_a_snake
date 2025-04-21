@@ -39,7 +39,10 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
   | EId (id, _) ->
       let typ =
         try List.assoc id env
-        with _ -> raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
+        with _ ->
+          print_endline "ERROR:";
+          List.iter print_endline (List.map fst env);
+          raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
       in
       typ
   | EIf (_, thn, _, _) -> type_of env thn
@@ -238,7 +241,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         try List.assoc id env
         with _ -> raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
       in
-      if typ = TyAny || typ = type_of_id then
+      if same_type (typ, type_of_id) then
         []
       else
         [failwith "THIS SHOULD BE A TYPE ERROR"]
