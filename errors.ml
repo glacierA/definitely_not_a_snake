@@ -88,8 +88,8 @@ let print_error exn =
         (string_of_sourcespan loc) num_args num_types
   | AppArityMismatch (func, expected, given, loc) ->
       sprintf "The function %s, defined at %s, expects %s arguments but was given %s"
-        (string_of_expr func) (string_of_int expected) (string_of_int given)
-        (string_of_sourcespan loc)
+        (string_of_expr func) (string_of_sourcespan loc) (string_of_int expected)
+        (string_of_int given)
   | ShouldBeFunction (name, loc) ->
       sprintf "The function %s, at %s, should be function" name (string_of_sourcespan loc)
   | LetRecNonFunction (bind, loc) ->
