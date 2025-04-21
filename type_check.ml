@@ -184,15 +184,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
     let type_of_args = List.map (type_of env) arg_exprs in
     match type_of_func with
     | TyArr (typ_args, out) ->
-        let parametric_args =
-          remove_dups
-            (List.filter
-               (fun arg ->
-                 match arg with
-                 | TyVar _ -> true
-                 | _ -> false )
-               typ_args )
-        in
+        let parametric_args = List.flatten (List.map get_parametric_args typ_args) in
         if List.length parametric_args = List.length parametric_types then
           let parametric_type_env = List.combine parametric_args parametric_types in
           let typ_args = replace_with typ_args parametric_type_env in
@@ -213,7 +205,8 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
         else
           let _ =
             print_endline
-              (Printf.sprintf "Parametric Args: %s. Parametric Types: %s"
+              (Printf.sprintf "Type Args: %s. Parametric Args: %s. Parametric Types: %s"
+                 (Pretty.join_types typ_args)
                  (Pretty.join_types parametric_args)
                  (Pretty.join_types parametric_types) )
           in
