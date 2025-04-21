@@ -1,1 +1,1 @@
-equal<int * int>((1, nil), (1, nil))
+equal<int * nil>((1, nil), (1, nil))

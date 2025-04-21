@@ -1,1 +1,1 @@
-((4 + 3) < (4 + 4)) && print(false)
+((4 + 3) < (4 + 4)) && print<bool>(false)
