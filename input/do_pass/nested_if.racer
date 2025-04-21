@@ -1,4 +1,4 @@
-if (print(false) && print(if 4 < 5 : true else: false)) :
-    print(5)
+if (print<bool>(false) && print<bool>(if 4 < 5 : true else: false)) :
+    print<int>(5)
     else:
-    if (4 == 4) : (print(5) + 4) else: (5 + print(4))
+    if (4 == 4) : (print<int>(5) + 4) else: (5 + print<int>(4))
