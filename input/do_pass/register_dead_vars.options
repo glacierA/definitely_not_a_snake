@@ -1,0 +1,3 @@
+no_builtins
+heap 8
+alloc register
