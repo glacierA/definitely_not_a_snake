@@ -160,6 +160,7 @@ func_typ:
   | LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) }
   | LPARENSPACE RPAREN ARROW typ { TyArr([], $4) }
   | typ ARROW typ { TyArr([$1], $3) }
+  | LBRACK typ RBRACK ARROW typ { TyArr([$2], $5) }
   | LBRACK typ COMMA func_typs RBRACK ARROW typ { TyArr($2::$4, $7)}
   
 namebind :
