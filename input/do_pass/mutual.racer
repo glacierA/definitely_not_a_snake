@@ -1,5 +1,5 @@
 def even(x: int) -> bool:
-	if x == 0 : true else: if x == 1 : false else: odd(x - 1)
+	if x <= 0 : true else: if x <= 1 : false else: odd(x - 1)
 and def odd(x: int) -> bool:
-	if x == 0 : false else: if x == 1 : true else: even(x - 1)
+	if x <= 0 : false else: if x <= 1 : true else: even(x - 1)
 even(21)	
