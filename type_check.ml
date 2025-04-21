@@ -218,13 +218,13 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
         else if parametric_types = [] then
           check_args typ_args out
         else
-          let _ =
+          (* let _ =
             print_endline
               (Printf.sprintf "Type Args: %s. Parametric Args: %s. Parametric Types: %s"
                  (Pretty.join_types typ_args)
                  (ExtString.String.join " " parametric_args)
                  (Pretty.join_types parametric_types) )
-          in
+          in *)
           [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
     | _ -> [TypeError (expected_type, expr)]
   else
