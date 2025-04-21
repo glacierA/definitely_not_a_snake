@@ -1,2 +1,0 @@
-let x = if print(true) : print(4) else: print(8) in
-    if print(false) : !(true) else: ((x + x) * (print(x - (sub1(x))))) 

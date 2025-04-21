@@ -1,0 +1,2 @@
+let x: int = print<int>(5), y: int = print<int>(4) in
+    x * y

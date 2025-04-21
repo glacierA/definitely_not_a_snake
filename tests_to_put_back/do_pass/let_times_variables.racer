@@ -1,2 +1,0 @@
-let x = print(5), y = print(4) in
-    x * y

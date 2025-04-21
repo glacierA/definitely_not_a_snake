@@ -1,2 +1,0 @@
-let a = (lambda (x): x + 3) in
-a(3)
