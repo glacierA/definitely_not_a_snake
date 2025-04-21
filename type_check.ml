@@ -178,10 +178,14 @@ and type_check_group (built_ins : (string * typ) list) (decls : sourcespan decl 
 
 and type_check_groups (built_ins : (string * typ) list) (decls : sourcespan decl list list) :
     (string * typ) list * exn list =
-  let stuff = List.map (type_check_group built_ins) decls in
-  let types, errs = List.split stuff in
-  let types = List.flatten types in
-  let errs = List.flatten errs in
+  let stuff =
+    List.fold_left
+      (fun (env, errs) decls ->
+        let env2, errs2 = type_check_group built_ins decls in
+        (env2 @ env, errs2 @ errs) )
+      ([], []) decls
+  in
+  let types, errs = stuff in
   (built_ins @ types, errs)
 
 and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
