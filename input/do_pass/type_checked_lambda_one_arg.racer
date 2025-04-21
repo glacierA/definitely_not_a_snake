@@ -1,2 +1,2 @@
-let x: bool -> int = (lambda (y: bool) -> int: 5) in
+let x: [bool, int] -> int = (lambda (y: bool) -> int: 5) in
 x(false)
