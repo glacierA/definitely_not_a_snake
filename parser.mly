@@ -137,6 +137,8 @@ typ:
   | NIL { TyNil }
   | BOOL { TyBool }
   | INT { TyInt }
+  | LPARENSPACE typ RPAREN { $2 }
+  | LPARENNOSPACE typ RPAREN { $2 }
   | tuple_typ { $1 }
   | func_typ { $1 }
 
@@ -159,7 +161,7 @@ func_typ:
   | LPARENSPACE RPAREN ARROW typ { TyArr([], $4) }
   | typ ARROW typ { TyArr([$1], $3) }
   | typ COMMA func_typs ARROW typ { TyArr($1::$3, $5)}
-
+  
 namebind :
   | ID %prec SEMI { BName ($1, TyBlank, full_span()) }
   | ID COLON typ %prec SEMI { BName($1, $3, full_span()) }
