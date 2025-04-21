@@ -147,8 +147,6 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   let mismatch_err (expected, actual) = InternalCompilerError "Expected %s but got %s" in
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
-  (*
-  | ELetRec of 'a binding list * 'a expr * 'a *)
   | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
   | EBool _, (TyBool | TyAny) -> [] (* by T-Bool *)
   | ENil _, (TyNil | TyAny) -> []
@@ -300,6 +298,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
           arg_errs
       else
         func_err
+  | ELetRec (bindings, body, _), typ -> []
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       [TypeError (typ, expr)]
