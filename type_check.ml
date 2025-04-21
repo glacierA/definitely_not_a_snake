@@ -204,15 +204,11 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
           in
           let expected_arity = List.length typ_args in
           let actual_arity = List.length type_of_args in
-          if actual_arity = expected_arity then (
+          if actual_arity = expected_arity then
             let zipped_types = (expected_type, out) :: List.combine typ_args type_of_args in
             let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
-            if mismatched_types != [] then
-              print_endline
-                (Printf.sprintf "EXPECTED: %s. ACTUAL: %s" (string_of_type expected_type)
-                   (string_of_type out) );
             List.map mismatch_err mismatched_types
-          ) else
+          else
             [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
         else
           let _ =
