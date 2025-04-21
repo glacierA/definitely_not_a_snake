@@ -1,3 +1,0 @@
-let x = 5, y = -10 in
-let z = (lambda (a): (a * y) + x) in
-z(3)

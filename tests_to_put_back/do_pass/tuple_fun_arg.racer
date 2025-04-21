@@ -1,4 +1,0 @@
-def fun((count, _)):
-    count
-
-fun((3, true))

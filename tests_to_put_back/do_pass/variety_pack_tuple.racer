@@ -1,3 +1,0 @@
-let evil = (1, 2) in
-let variety = (1, false, evil) in
-variety
