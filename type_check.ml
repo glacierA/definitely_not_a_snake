@@ -166,7 +166,7 @@ and type_check_decl (env : (string * typ) list) (decl : sourcespan decl) : exn l
   let env' = bindings @ env in
   type_check_expr env' body typ
 
-and type_check_group (built_ins : (string * typ) list) (decls : sourcespan decl list) :
+and type_check_group (env : (string * typ) list) (decls : sourcespan decl list) :
     (string * typ) list * exn list =
   let get_name_typ decl =
     let (DFun (name, binds, _, typ, _)) = decl in
@@ -174,7 +174,7 @@ and type_check_group (built_ins : (string * typ) list) (decls : sourcespan decl 
     (name, TyArr (arg_types, typ))
   in
   let func_types = List.map get_name_typ decls in
-  let env' = func_types @ built_ins in
+  let env' = func_types @ env in
   let err_lists = List.map (type_check_decl env') decls in
   let errs = List.flatten err_lists in
   (func_types, errs)
@@ -184,9 +184,9 @@ and type_check_groups (built_ins : (string * typ) list) (decls_list : sourcespan
   let stuff =
     List.fold_left
       (fun (env, errs) decls ->
-        let env2, errs2 = type_check_group built_ins decls in
+        let env2, errs2 = type_check_group env decls in
         (env2 @ env, errs2 @ errs) )
-      ([], []) decls_list
+      (built_ins, []) decls_list
   in
   let types, errs = stuff in
   (built_ins @ types, errs)
@@ -239,7 +239,10 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | EId (id, _), typ ->
       let type_of_id =
         try List.assoc id env
-        with _ -> raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
+        with _ ->
+          print_endline "ERROR:";
+          List.iter print_endline (List.map fst env);
+          raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
       in
       if same_type (typ, type_of_id) then
         []
