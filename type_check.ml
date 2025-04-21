@@ -146,7 +146,7 @@ and type_check_groups (env : (string * typ) list) (decls : sourcespan decl list 
     (fun group (env, err) ->
       let env2, err2 = type_check_group group in
       (env @ env2, err @ err2) )
-    decls ([], [])
+    decls (env, [])
 
 and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
   let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
