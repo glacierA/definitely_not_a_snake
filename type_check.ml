@@ -205,7 +205,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
           else
             [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
         else
-          []
+          [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
     | _ -> [TypeError (expected_type, expr)]
   else
     arg_errs
