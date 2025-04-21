@@ -116,7 +116,7 @@ let mismatch_err (expected, actual) =
     (Printf.sprintf "Expected %s but got %s" (string_of_type expected) (string_of_type actual))
 ;;
 
-let remove_dups (typ_args : typ list) =
+let remove_dups (list : 'a list) =
   let rec remove_dups_acc typ_args acc =
     match typ_args with
     | [] -> acc
@@ -126,18 +126,26 @@ let remove_dups (typ_args : typ list) =
         else
           remove_dups_acc rest (acc @ [first])
   in
-  remove_dups_acc typ_args []
+  remove_dups_acc list []
 ;;
 
-let rec replace_with (list : 'a list) (env : ('a * 'a) list) : 'a list =
-  match list with
-  | [] -> []
-  | first :: rest ->
-      if List.mem_assoc first env then
-        List.assoc first env :: replace_with rest env
+let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
+  match typ with
+  | TyBlank | TyNil | TyInt | TyBool | TyAny -> typ
+  | TyVar name ->
+      if List.mem_assoc name env then
+        List.assoc name env
       else
-        first :: replace_with rest env
+        typ
+  | TyTup types ->
+      TyTup (List.map (replace_with env) types) (* All the types of elements in a tuple *)
+  | TyArr (args, out) ->
+      TyArr (List.map (replace_with env) args, replace_with env out)
+      (* Arrow types, containing argument types and return type *)
+  | TyApp (base, apps) -> TyApp (replace_with env base, List.map (replace_with env) apps)
 ;;
+
+(* Type applications, like `int list`, if we add them *)
 
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
@@ -187,13 +195,8 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
         let parametric_args = remove_dups (List.flatten (List.map get_parametric_args typ_args)) in
         if List.length parametric_args = List.length parametric_types then
           let parametric_type_env = List.combine parametric_args parametric_types in
-          let typ_args = replace_with typ_args parametric_type_env in
-          let out =
-            if List.mem_assoc out parametric_type_env then
-              List.assoc out parametric_type_env
-            else
-              out
-          in
+          let typ_args = List.map (replace_with parametric_type_env) typ_args in
+          let out = replace_with parametric_type_env out in
           let expected_arity = List.length typ_args in
           let actual_arity = List.length type_of_args in
           if actual_arity = expected_arity then
@@ -207,7 +210,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
             print_endline
               (Printf.sprintf "Type Args: %s. Parametric Args: %s. Parametric Types: %s"
                  (Pretty.join_types typ_args)
-                 (Pretty.join_types parametric_args)
+                 (ExtString.String.join " " parametric_args)
                  (Pretty.join_types parametric_types) )
           in
           [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
