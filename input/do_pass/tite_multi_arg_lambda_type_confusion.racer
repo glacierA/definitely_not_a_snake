@@ -1,1 +1,4 @@
-let x: [bool] -> bool = (lambda (a: bool) -> bool: a ) in x
+let (x: [bool] -> bool, a: bool) 
+    = ((lambda (a: bool) -> bool: a )
+        , false) 
+in x
