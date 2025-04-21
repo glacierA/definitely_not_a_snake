@@ -3,4 +3,4 @@ def identity(x: 'a) -> 'a:
 
 print<bool>(true);
 print<int>(-15);
-print<nil>(nil);
+print<nil>(nil)
