@@ -160,8 +160,8 @@ func_typ:
   | LPARENNOSPACE RPAREN ARROW typ { TyArr([], $4) }
   | LPARENSPACE RPAREN ARROW typ { TyArr([], $4) }
   | typ ARROW typ { TyArr([$1], $3) }
-  // | LPARENNOSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
-  // | LPARENSPACE typ TIMES tuple_typs RPAREN { TyTup($2::$4) }
+  | typ COMMA func_typs ARROW typ { TyArr($1::$3, $5)}
+  
 namebind :
   | ID %prec SEMI { BName ($1, TyBlank, full_span()) }
   | ID COLON typ %prec SEMI { BName($1, $3, full_span()) }
