@@ -229,7 +229,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
                  (Pretty.join_types parametric_types) )
           in *)
           [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
-    | _ -> [TypeError (expected_type, expr)]
+    | _ -> [TypeError (expected_type, func_expr)]
 
 and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
   match (expr, typ) with
