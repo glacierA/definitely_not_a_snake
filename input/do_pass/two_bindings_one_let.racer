@@ -1,1 +1,1 @@
-let x int = 3, y: int = 5 in y
+let x: int = 3, y: int = 5 in y
