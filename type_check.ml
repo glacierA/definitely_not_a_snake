@@ -194,7 +194,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
                typ_args )
         in
         if List.length parametric_args = List.length parametric_types then
-          let parametric_type_env = List.combine typ_args parametric_types in
+          let parametric_type_env = List.combine parametric_args parametric_types in
           let typ_args = replace_with typ_args parametric_type_env in
           let expected_arity = List.length typ_args in
           let actual_arity = List.length type_of_args in
