@@ -1,1 +1,1 @@
-true || print(false)
+true || print<bool>(false)

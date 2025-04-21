@@ -1,4 +1,4 @@
-def fun((count, _)):
+def fun((count: int, _)) -> int:
     count
 
 fun((3, true))
