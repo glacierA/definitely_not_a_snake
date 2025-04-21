@@ -193,8 +193,11 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
                  | _ -> false )
                typ_args )
         in
-        if List.length parametric_args = List.length parametric_types then
+        if List.length parametric_args = List.length parametric_types then (
           let parametric_type_env = List.combine parametric_args parametric_types in
+          print_endline
+            (Printf.sprintf "EXPECTED: %s. ACTUAL: %s" (string_of_type expected_type)
+               (string_of_type out) );
           let typ_args = replace_with typ_args parametric_type_env in
           let expected_arity = List.length typ_args in
           let actual_arity = List.length type_of_args in
@@ -204,7 +207,7 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
             List.map mismatch_err mismatched_types
           else
             [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
-        else
+        ) else
           let _ =
             print_endline
               (Printf.sprintf "Parametric Args: %s. Parametric Types: %s"
