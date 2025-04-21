@@ -81,7 +81,7 @@ and 'a expr =
   | EBool of bool * 'a
   | ENil of 'a
   | EId of string * 'a
-  | EApp of 'a expr * 'a expr list * call_type * 'a
+  | EApp of 'a expr * 'a expr list * typ list * call_type * 'a
   | ELambda of 'a bind list * 'a expr * typ * 'a
   | ELetRec of 'a binding list * 'a expr * 'a
 
@@ -150,7 +150,7 @@ let get_tag_E e =
   | ENumber (_, t) -> t
   | EBool (_, t) -> t
   | EId (_, t) -> t
-  | EApp (_, _, _, t) -> t
+  | EApp (_, _, _, _, t) -> t
   | ETuple (_, t) -> t
   | EGetItem (_, _, t) -> t
   | ESetItem (_, _, _, t) -> t
@@ -210,9 +210,9 @@ let rec map_tag_E (f : 'a -> 'b) (e : 'a expr) =
       let tag_thn = map_tag_E f thn in
       let tag_els = map_tag_E f els in
       EIf (tag_cond, tag_thn, tag_els, tag_if)
-  | EApp (func, args, native, a) ->
+  | EApp (func, args, typs, native, a) ->
       let tag_app = f a in
-      EApp (map_tag_E f func, List.map (map_tag_E f) args, native, tag_app)
+      EApp (map_tag_E f func, List.map (map_tag_E f) args, typs, native, tag_app)
   | ELambda (binds, body, typ, a) ->
       let tag_lam = f a in
       ELambda (List.map (map_tag_B f) binds, map_tag_E f body, typ, tag_lam)
@@ -290,7 +290,7 @@ and untagE e =
   | ELet (binds, body, _) ->
       ELet (List.map (fun (b, e, _) -> (untagB b, untagE e, ())) binds, untagE body, ())
   | EIf (cond, thn, els, _) -> EIf (untagE cond, untagE thn, untagE els, ())
-  | EApp (func, args, native, _) -> EApp (untagE func, List.map untagE args, native, ())
+  | EApp (func, args, typs, native, _) -> EApp (untagE func, List.map untagE args, typs, native, ())
   | ELetRec (binds, body, _) ->
       ELetRec (List.map (fun (b, e, _) -> (untagB b, untagE e, ())) binds, untagE body, ())
   | ELambda (binds, body, typ, _) -> ELambda (List.map untagB binds, untagE body, typ, ())

@@ -150,7 +150,7 @@ and wf_expr var_env expr =
   | ELambda (binds, body, _, _) ->
       let arg_names = get_name_binds binds in
       check_unique_names arg_names @ wf_expr (arg_names @ var_env) body
-  | EApp (func, arg_exprs, _, _) -> wf_exprs (func :: arg_exprs)
+  | EApp (func, arg_exprs, typs, _, _) -> wf_exprs (func :: arg_exprs)
   | ESeq (fst, snd, _) -> wf_subEs [fst; snd]
   | ELet (bindings, body, _) -> wf_let bindings body var_env
   | ELetRec (bindings, body, _) -> wf_letrec bindings body var_env

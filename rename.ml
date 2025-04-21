@@ -52,10 +52,10 @@ let rename (p : tag program) : tag program =
     | ENil _ -> e
     | EId (name, tag) ->
         EId ((try find env name with _ -> failwith (sprintf "RENAME: %s" name)), tag)
-    | EApp (func, args, call_type, tag) -> (
+    | EApp (func, args, typs, call_type, tag) -> (
       match (func, call_type) with
-      | EId _, Native -> EApp (func, List.map (helpE env) args, call_type, tag)
-      | _ -> EApp (helpE env func, List.map (helpE env) args, call_type, tag) )
+      | EId _, Native -> EApp (func, List.map (helpE env) args, typs, call_type, tag)
+      | _ -> EApp (helpE env func, List.map (helpE env) args, typs, call_type, tag) )
     | ELet (binds, body, tag) ->
         let binds', env' = helpBG env binds in
         let body' = helpE env' body in

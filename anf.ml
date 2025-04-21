@@ -8,7 +8,7 @@ let gen_name expr =
   | EPrim1 (_, _, tag) -> sprintf "unary_%d" tag
   | EPrim2 (_, _, _, tag) -> sprintf "binop_%d" tag
   | EIf (_, _, _, tag) -> sprintf "if_%d" tag
-  | EApp (_, _, _, tag) -> sprintf "app_%d" tag
+  | EApp (_, _, _, _, tag) -> sprintf "app_%d" tag
   | ETuple (_, tag) -> sprintf "tuple_%d" tag
   | EGetItem (_, _, tag) -> sprintf "getitem_%d" tag
   | ESetItem (_, _, _, tag) -> sprintf "setitem_%d" tag
@@ -61,7 +61,8 @@ let rec helpC (e : tag expr) : unit cexpr * unit anf_bind list =
       let e1_ans, e1_setup = helpC e1 in
       let e2_ans, e2_setup = helpC e2 in
       (e2_ans, e1_setup @ [BSeq e1_ans] @ e2_setup)
-  | EApp (func, args, call_type, _) ->
+  | EApp (func, args, typs, call_type, _) ->
+      (* TODO: ADD TYPES TO CAPP FOR UNION *)
       let func_ans, func_setup = helpI func in
       let ans_pairs = List.map helpI args in
       let args, context_lists = List.split ans_pairs in

@@ -67,7 +67,7 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
       | _ -> raise (InternalCompilerError "") )
   | ESetItem (_, _, value, _) -> type_of env value
   | ELambda (args, _, output, _) -> TyArr (List.map get_type_of_bind args, output)
-  | EApp (func, _, Snake, _) -> (
+  | EApp (func, _, _, Snake, _) -> (
       let func_type = type_of env func in
       match func_type with
       | TyArr (_, out) -> out
@@ -170,7 +170,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       cond_errs @ thn_errs @ els_errs
   | EPrim1 (Not, e, _), (TyBool | TyAny) -> type_check_expr env e TyBool
   | EPrim1 (PrintStack, e, _), TyVar "$tau1" ->
-      type_check_expr env e (TyVar "$tau1") (* COME BCAK TO DO THIS*)
+      type_check_expr env e (TyVar "$tau1") (* TODO: COME BCAK TO DO THIS*)
   | EPrim1 ((Add1 | Sub1), e, _), (TyInt | TyAny) -> type_check_expr env e TyInt
   | EPrim1 ((IsBool | IsNum | IsTuple), e, _), (TyBool | TyAny) -> type_check_expr env e TyAny
   | EPrim2 (Eq, e1, e2, _), (TyBool | TyAny) ->
@@ -256,7 +256,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         | _ -> [TypeError (typ, expr)]
       in
       lambda_errs @ body_errs
-  | EApp (func_expr, arg_exprs, Native, _), typ ->
+  | EApp (func_expr, arg_exprs, typs, Native, _), typ ->
       let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
       let arg_errs = List.concat arg_errs_list in
       if List.length arg_errs = 0 then
@@ -275,7 +275,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         | _ -> [InternalCompilerError "Expected a function type but got"]
       else
         arg_errs
-  | EApp (func_expr, arg_exprs, (Unknown | Snake), _), typ ->
+  | EApp (func_expr, arg_exprs, typs, (Unknown | Snake), _), typ ->
       let func_err = type_check_expr env func_expr TyAny in
       if List.length func_err = 0 then
         let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in

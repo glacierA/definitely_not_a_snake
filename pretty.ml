@@ -82,7 +82,6 @@ let name_of_op2 op =
 ;;
 
 let rec string_of_type (typ : typ) : string =
-  let join_types types = ExtString.String.join ", " (List.map string_of_type types) in
   match typ with
   | TyBlank -> "Blank" (* the programmer didn't write down a type at all. For later use *)
   | TyNil -> "Nil"
@@ -101,7 +100,8 @@ let rec string_of_type (typ : typ) : string =
       let out = string_of_type output in
       "(" ^ args ^ " -> " ^ out ^ ")"
   | TyApp (temp, list) -> failwith "Did not implement printing on parametric types"
-;;
+
+and join_types types = ExtString.String.join ", " (List.map string_of_type types)
 
 let rec string_of_bind (b : 'a bind) : string =
   match b with
@@ -156,8 +156,15 @@ and string_of_expr_with (depth : int) (print_a : 'a -> string) (e : 'a expr) : s
     | EIf (cond, thn, els, a) ->
         sprintf "(if %s: %s else: %s)%s" (string_of_expr cond) (string_of_expr thn)
           (string_of_expr els) (print_a a)
-    | EApp (func, args, call_type, a) ->
-        sprintf "(%s%s(%s))%s" (string_of_call_type call_type) (string_of_expr func)
+    | EApp (func, args, typs, call_type, a) ->
+        let type_string = join_types typs in
+        let type_string =
+          if type_string = "" then
+            ""
+          else
+            "<" ^ type_string ^ ">"
+        in
+        sprintf "(%s%s%s(%s))%s" (string_of_call_type call_type) (string_of_expr func) type_string
           (ExtString.String.join ", " (List.map string_of_expr args))
           (print_a a)
     | ELetRec (binds, body, a) ->
@@ -413,9 +420,17 @@ let rec format_expr (fmt : Format.formatter) (print_a : 'a -> string) (e : 'a ex
       print_comma_sep fmt;
       help els;
       close_paren fmt
-  | EApp (func, args, call_type, a) ->
+  | EApp (func, args, typs, call_type, a) ->
       open_label fmt "EApp" (print_a a);
       pp_print_string fmt (string_of_call_type call_type);
+      let type_string = join_types typs in
+      let type_string =
+        if type_string = "" then
+          ""
+        else
+          "<" ^ type_string ^ ">"
+      in
+      pp_print_string fmt type_string;
       help func;
       print_comma_sep fmt;
       print_list fmt (fun fmt -> format_expr fmt print_a) args print_comma_sep;

@@ -86,14 +86,14 @@ let desugar (p : sourcespan program) : unit program =
     | EPrim1 (op, e, _) -> EPrim1 (op, helpE e, ())
     | EPrim2 (op, e1, e2, _) -> EPrim2 (op, helpE e1, helpE e2, ())
     | EIf (cond, thn, els, _) -> EIf (helpE cond, helpE thn, helpE els, ())
-    | EApp (name, args, call_type, _) ->
+    | EApp (name, args, typs, call_type, _) ->
         let call_type =
           if call_type = Unknown then
             Snake
           else
             call_type
         in
-        EApp (helpE name, List.map helpE args, call_type, ())
+        EApp (helpE name, List.map helpE args, typs, call_type, ())
     | ELet ([], body, _) -> helpE body
     | ELambda (binds, body, typ, _) ->
         let untagged_binds = List.map untagB binds in
