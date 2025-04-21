@@ -1152,7 +1152,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
         EApp
           ( EId ("?equal", source),
             [EId ("first", source); EId ("second", source)],
-            [],
+            [TyVar "$tau1"],
             Native,
             source ),
         TyBool,
@@ -1162,7 +1162,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
     DFun
       ( "print",
         [BName ("first", TyVar "$tau1", source)],
-        EApp (EId ("?print", source), [EId ("first", source)], [], Native, source),
+        EApp (EId ("?print", source), [EId ("first", source)], [TyVar "$tau1"], Native, source),
         TyVar "$tau1",
         source )
   in
@@ -1177,10 +1177,12 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
             source ),
         source )
   in *)
-  let input_decl =
+  (* let input_decl =
     DFun ("input", [], EApp (EId ("?input", source), [], [], Native, source), TyAny, source)
   in
-  Program ([[equal_decl; print_decl; input_decl]] @ decls, body, source)
+    Program ([[equal_decl; print_decl; input_decl]] @ decls, body, source)
+ *)
+  Program ([[equal_decl; print_decl]] @ decls, body, source)
 ;;
 
 let pick_alloc_strategy (strat : alloc_strategy) =

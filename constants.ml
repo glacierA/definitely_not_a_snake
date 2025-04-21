@@ -1,8 +1,16 @@
 open Assembly
+open Types
 
 let built_in_helpers = ["?print"; "?input"; "?print_stack"; "?equal"; "?try_gc"; "?set_stack_bottom"]
 
-let built_in_functions = ["print"; "input"; "print_stack"; "equal"]
+let built_in_functions = ["print"; "equal"]
+
+let generic_type = TyVar "$tau1"
+
+let built_in_types =
+  [ ("?print", TyArr ([generic_type], generic_type));
+    ("?equal", TyArr ([generic_type; generic_type], generic_type)) ]
+;;
 
 let const_true = HexConst 0xFFFFFFFFFFFFFFFFL
 

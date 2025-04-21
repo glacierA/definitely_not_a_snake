@@ -1,3 +1,4 @@
+open Constants
 open Errors
 open Exprs
 open Phases
@@ -116,7 +117,8 @@ let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
       let env, errs = type_check_groups defns in
-      let type_check_errs = type_check_expr env body TyAny in
+      let env' = built_in_types @ env in
+      let type_check_errs = type_check_expr env' body TyAny in
       let all_errs = errs @ type_check_errs in
       match all_errs with
       | [] -> Ok prog
@@ -179,11 +181,8 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       in
       if typ = TyAny || typ = type_of_id then
         []
-      else (
-        print_endline
-          (Printf.sprintf "Expected %s but got %s" (string_of_type typ) (string_of_type type_of_id));
+      else
         [failwith "THIS SHOULD BE A TYPE ERROR"]
-      )
       (*TODO: CREATE A TYPE ERROR*)
   | EIf (cond, thn, els, _), typ ->
       let cond_errs = type_check_expr env cond TyBool in
@@ -259,7 +258,6 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       let lambda_errs =
         match typ with
         | TyArr (typ_args, output_type) ->
-            (* failwith (Printf.sprintf "%s" (string_of_type typ)); *)
             let arg_length = List.length args in
             let typ_arg_length = List.length typ_args in
             if arg_length = typ_arg_length then
