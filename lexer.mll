@@ -72,6 +72,7 @@ rule token = parse
   | "*" { TIMES }
   | ":=" { COLONEQ }
   | "==" { EQEQ }
+  | "<" { LESS }
   | ">" { GREATER }
   | "<=" { LESSEQ }
   | ">=" { GREATEREQ }
@@ -85,6 +86,7 @@ rule token = parse
   | "rec" { REC }
   | "shadow" { SHADOW }
   | ident as x { if x = "_" then UNDERSCORE else ID x }
+  | tyident as x { TYID x }
   | eof { EOF }
   | _ as c { failwith (sprintf "Unrecognized character: %c" c) }
 

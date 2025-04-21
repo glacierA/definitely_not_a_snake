@@ -8,8 +8,8 @@ let tok_span(start, endtok) = (Parsing.rhs_start_pos start, Parsing.rhs_end_pos 
 %}
 
 %token <int64> NUM
-%token <string> ID
-%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW
+%token <string> ID TYID
+%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE LESS GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW 
 
 %right SEMI
 %left COLON COLONEQ
@@ -100,6 +100,10 @@ binop_operand :
   // Function calls
   | binop_operand LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $3, [], Unknown, full_span()) }
   | binop_operand LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], [], Unknown, full_span()) }
+  | binop_operand LESS GREATER LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $5, [], Unknown, full_span()) }
+  | binop_operand LESS GREATER LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], [], Unknown, full_span()) }
+  | binop_operand LESS typs GREATER LPARENNOSPACE exprs RPAREN %prec LPARENNOSPACE { EApp($1, $6, $3, Unknown, full_span()) }
+  | binop_operand LESS typs GREATER LPARENNOSPACE RPAREN %prec LPARENNOSPACE { EApp($1, [], $3, Unknown, full_span()) }
   // Parentheses
   | LPARENSPACE expr RPAREN { $2 }
   | LPARENNOSPACE expr RPAREN { $2 }
@@ -137,6 +141,7 @@ typ:
   | NIL { TyNil }
   | BOOL { TyBool }
   | INT { TyInt }
+  | TYID { TyVar ($1) }
   | LPARENSPACE typ RPAREN { $2 }
   | LPARENNOSPACE typ RPAREN { $2 }
   | tuple_typ { $1 }
@@ -152,15 +157,15 @@ tuple_typ:
   | LPARENSPACE RPAREN { TyTup([]) }
   | typ TIMES tuple_typs  { TyTup($1::$3) }
 
-func_typs:
+typs:
   | typ { [$1] }
-  | typ COMMA func_typs { $1::$3 }
+  | typ COMMA typs { $1::$3 }
 
 func_typ:
   | LBRACK RBRACK ARROW typ { TyArr([], $4) }
   | typ ARROW typ { TyArr([$1], $3) }
   | LBRACK typ RBRACK ARROW typ { TyArr([$2], $5) }
-  | LBRACK typ COMMA func_typs RBRACK ARROW typ { TyArr($2::$4, $7)}
+  | LBRACK typ COMMA typs RBRACK ARROW typ { TyArr($2::$4, $7)}
   
 namebind :
   | ID %prec SEMI { BName ($1, TyBlank, full_span()) }
