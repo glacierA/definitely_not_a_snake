@@ -1,2 +1,2 @@
 let x: bool -> int = (lambda (y: bool) -> int: 5) in
-x()
+x(false)
