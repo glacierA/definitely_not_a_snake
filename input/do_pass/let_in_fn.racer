@@ -1,4 +1,4 @@
 def swap(a: 'x, b: 'x) -> 'x:
-let temp = a in let a = b in let b = temp in b
+let temp: 'x = a in let a: 'x = b in let b: 'x = temp in b
 
 swap<int>(1,2) 
