@@ -9,7 +9,7 @@ let generic_type = TyVar "$tau1"
 
 let built_in_types =
   [ ("?print", TyArr ([generic_type], generic_type));
-    ("?equal", TyArr ([generic_type; generic_type], generic_type)) ]
+    ("?equal", TyArr ([generic_type; generic_type], TyBool)) ]
 ;;
 
 let const_true = HexConst 0xFFFFFFFFFFFFFFFFL

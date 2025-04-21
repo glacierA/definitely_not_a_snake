@@ -111,7 +111,10 @@ let get_binding_env_additions (bind, _, _) =
 
 let same_type (expected, actual) = expected = actual || expected = TyAny
 
-let mismatch_err (expected, actual) = InternalCompilerError "Expected %s but got %s"
+let mismatch_err (expected, actual) =
+  InternalCompilerError
+    (Printf.sprintf "Expected %s but got %s" (string_of_type expected) (string_of_type actual))
+;;
 
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
