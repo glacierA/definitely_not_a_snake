@@ -157,8 +157,11 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       in
       if typ = TyAny || typ = type_of_id then
         []
-      else
+      else (
+        print_endline
+          (Printf.sprintf "Expected %s but got %s" (string_of_type typ) (string_of_type type_of_id));
         [failwith "THIS SHOULD BE A TYPE ERROR"]
+      )
       (*TODO: CREATE A TYPE ERROR*)
   | EIf (cond, thn, els, _), typ ->
       let cond_errs = type_check_expr env cond TyBool in
