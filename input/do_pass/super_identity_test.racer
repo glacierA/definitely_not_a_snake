@@ -1,6 +1,7 @@
 def identity(x: 'a) -> 'a:
     x
-
+begin
 print<bool>(true);
 print<int>(-15);
 print<nil>(nil)
+end
