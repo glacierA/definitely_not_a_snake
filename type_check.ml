@@ -108,6 +108,10 @@ let get_binding_env_additions (bind, _, _) =
   List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
 ;;
 
+let same_type (expected, actual) = expected = actual || expected = TyAny
+
+let mismatch_err (expected, actual) = InternalCompilerError "Expected %s but got %s"
+
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
@@ -142,9 +146,27 @@ and type_check_groups (decls : sourcespan decl list list) : (string * typ) list 
       (env @ env2, err @ err2) )
     decls ([], [])
 
+and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
+  let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
+  let arg_errs = List.concat arg_errs_list in
+  if List.length arg_errs = 0 then
+    let type_of_func = type_of env func_expr in
+    let type_of_args = List.map (type_of env) arg_exprs in
+    match type_of_func with
+    | TyArr (typ_args, out) ->
+        let expected_arity = List.length typ_args in
+        let actual_arity = List.length type_of_args in
+        if actual_arity = expected_arity then
+          let zipped_types = (expected_type, out) :: List.combine typ_args type_of_args in
+          let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
+          List.map mismatch_err mismatched_types
+        else
+          [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+    | _ -> [TypeError (expected_type, expr)]
+  else
+    arg_errs
+
 and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
-  let same_type (expected, actual) = expected = actual || expected = TyAny in
-  let mismatch_err (expected, actual) = InternalCompilerError "Expected %s but got %s" in
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
   | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
@@ -249,56 +271,15 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
               List.map mismatch_err mismatched_types
             else
               [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
-        | TyAny -> [raise (InternalCompilerError "ERROR PLZ 1")]
-        | TyBlank -> [raise (InternalCompilerError "ERROR PLZ 2")]
-        | TyVar _ -> [raise (InternalCompilerError "ERROR PLZ 3")]
-        (* | _-> [InternalCompilerError (Printf.sprintf "ERROR PLZ 4 %d" (List.length args))] *)
         | _ -> [TypeError (typ, expr)]
       in
       lambda_errs @ body_errs
   | EApp (func_expr, arg_exprs, typs, Native, _), typ ->
-      let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
-      let arg_errs = List.concat arg_errs_list in
-      if List.length arg_errs = 0 then
-        let type_of_func = type_of env func_expr in
-        let type_of_args = List.map (type_of env) arg_exprs in
-        match type_of_func with
-        | TyArr (typ_args, out) ->
-            let expected_arity = List.length typ_args in
-            let actual_arity = List.length type_of_args in
-            if actual_arity = expected_arity then
-              let zipped_types = (out, typ) :: List.combine typ_args type_of_args in
-              let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
-              List.map mismatch_err mismatched_types
-            else
-              [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
-        | _ -> [InternalCompilerError "Expected a function type but got"]
-      else
-        arg_errs
+      type_check_app env expr func_expr arg_exprs typs typ
   | EApp (func_expr, arg_exprs, typs, (Unknown | Snake), _), typ ->
       let func_err = type_check_expr env func_expr TyAny in
       if List.length func_err = 0 then
-        let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
-        let arg_errs = List.concat arg_errs_list in
-        if List.length arg_errs = 0 then
-          let type_of_func = type_of env func_expr in
-          let type_of_args = List.map (type_of env) arg_exprs in
-          match type_of_func with
-          | TyArr (typ_args, out) ->
-              let expected_arity = List.length typ_args in
-              let actual_arity = List.length type_of_args in
-              if actual_arity = expected_arity then
-                let zipped_types = (typ, out) :: List.combine typ_args type_of_args in
-                let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
-                List.map mismatch_err mismatched_types
-              else
-                [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
-          | _ ->
-              [ InternalCompilerError
-                  (Printf.sprintf "Expected a function type but got %s"
-                     (string_of_type type_of_func) ) ]
-        else
-          arg_errs
+        type_check_app env expr func_expr arg_exprs typs typ
       else
         func_err
   | ELetRec (bindings, body, _), typ ->
