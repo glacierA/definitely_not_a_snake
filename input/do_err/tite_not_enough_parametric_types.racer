@@ -1,0 +1,2 @@
+let x: ['a, 'b] -> int = (lambda () ->  int: 1) in 
+x<int>()
