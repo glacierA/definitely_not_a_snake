@@ -116,9 +116,8 @@ let mismatch_err (expected, actual) = InternalCompilerError "Expected %s but got
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (defns, body, _) -> (
-      let env, errs = type_check_groups defns in
-      let env' = built_in_types @ env in
-      let type_check_errs = type_check_expr env' body TyAny in
+      let env, errs = type_check_groups built_in_types defns in
+      let type_check_errs = type_check_expr env body TyAny in
       let all_errs = errs @ type_check_errs in
       match all_errs with
       | [] -> Ok prog
@@ -141,7 +140,8 @@ and type_check_group (decls : sourcespan decl list) : (string * typ) list * exn 
   let errs = List.flatten err_lists in
   (func_types, errs)
 
-and type_check_groups (decls : sourcespan decl list list) : (string * typ) list * exn list =
+and type_check_groups (env : (string * typ) list) (decls : sourcespan decl list list) :
+    (string * typ) list * exn list =
   List.fold_right
     (fun group (env, err) ->
       let env2, err2 = type_check_group group in
