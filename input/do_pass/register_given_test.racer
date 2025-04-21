@@ -1,3 +1,3 @@
-let x = true in
-let y = if true: let b = 5 in b else: 6 in
+let x: bool = true in
+let y: int = if true: let b: int = 5 in b else: 6 in
 x

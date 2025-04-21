@@ -1,8 +1,8 @@
-let x = if (1 + 1) == 1 :
-    let a = 1, b = 2, c = 3, d = 4, e = 5, f = 6 in
+let x: int = if (1 + 1) == 1 :
+    let a: int = 1, b: int = 2, c: int = 3, d: int = 4, e: int = 5, f: int = 6 in
     1
     else:
     5 * 3
 in
-let y = 5 in
+let y: int = 5 in
 y
