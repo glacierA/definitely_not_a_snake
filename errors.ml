@@ -35,6 +35,8 @@ exception TypeError of typ * sourcespan expr (* expected type, at location *)
 exception
   DeclArity of string * int * int * sourcespan (* name, num args, num types, where defined *)
 
+exception AppArityMismatch of sourcespan expr * int * int * sourcespan
+
 let known_compiletime_exn exn =
   match exn with
   | ParseError _
@@ -51,6 +53,7 @@ let known_compiletime_exn exn =
    |LetRecNonFunction _
    |Unsupported _
    |TypeError _
+   |AppArityMismatch _
    |Arity _ -> true
   | _ -> false
 ;;
@@ -83,6 +86,10 @@ let print_error exn =
   | DeclArity (name, num_args, num_types, loc) ->
       sprintf "The function %s, defined at %s, has %d arguments but only %d types provided" name
         (string_of_sourcespan loc) num_args num_types
+  | AppArityMismatch (func, expected, given, loc) ->
+      sprintf "The function %s, defined at %s, expects %s arguments but was given %s"
+        (string_of_expr func) (string_of_int expected) (string_of_int given)
+        (string_of_sourcespan loc)
   | ShouldBeFunction (name, loc) ->
       sprintf "The function %s, at %s, should be function" name (string_of_sourcespan loc)
   | LetRecNonFunction (bind, loc) ->

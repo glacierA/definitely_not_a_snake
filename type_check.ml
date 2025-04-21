@@ -191,7 +191,7 @@ and type_check_groups (built_ins : (string * typ) list) (decls_list : sourcespan
   let types, errs = stuff in
   (built_ins @ types, errs)
 
-and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
+and type_check_app env func_expr arg_exprs parametric_types expected_type =
   (* hack to use type_of *)
   let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
   let arg_errs = List.concat arg_errs_list in
@@ -210,7 +210,8 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
             let mismatched_types = List.filter (Fun.negate same_type) zipped_types in
             List.map mismatch_err mismatched_types
           else
-            [InternalCompilerError "EXPECTED # ARGS BUT GOT #"]
+            let function_source = get_tag_E func_expr in
+            [AppArityMismatch (func_expr, expected_arity, actual_arity, function_source)]
         in
         let parametric_args = remove_dups (List.flatten (List.map get_parametric_args typ_args)) in
         if List.length parametric_args = List.length parametric_types then
