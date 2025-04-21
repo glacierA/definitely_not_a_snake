@@ -371,12 +371,12 @@ void error(uint64_t code, SNAKEVAL val)
     fprintf(stderr, "Error: tried to call a non-closure value: ");
     printHelp(stderr, val);
     break;
-  // case ERR_CALL_ARITY_ERR:
-  //   fprintf(stderr, "Error: arity mismatch in call\n");
-  //   break;
-  // case ERR_WRONG_DESTRUCTURE_SIZE:
-  //   fprintf(stderr, "Error: incorrect destructure size: \n");
-  //   break;
+  case ERR_CALL_ARITY_ERR:
+    fprintf(stderr, "Error: arity mismatch in call\n");
+    break;
+  case ERR_WRONG_DESTRUCTURE_SIZE:
+    fprintf(stderr, "Error: incorrect destructure size: \n");
+    break;
   default:
     fprintf(stderr, "Error: Unknown error code: %ld, val: ", code);
     printHelp(stderr, val);

@@ -33,7 +33,7 @@ static const uint64_t ERR_SET_LOW_INDEX = 13;
 static const uint64_t ERR_SET_NOT_NUM = 14;
 static const uint64_t ERR_SET_HIGH_INDEX = 15;
 static const uint64_t ERR_CALL_NOT_CLOSURE = 16;
-// static const uint64_t ERR_CALL_ARITY_ERR = 17;
-// static const uint64_t ERR_WRONG_DESTRUCTURE_SIZE = 18;
+static const uint64_t ERR_CALL_ARITY_ERR = 17;
+static const uint64_t ERR_WRONG_DESTRUCTURE_SIZE = 18;
 
 #endif
