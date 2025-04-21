@@ -82,9 +82,9 @@ let err_SET_HIGH_INDEX = "error_set_high_index"
 
 let err_CALL_NOT_CLOSURE = "error_call_not_closure"
 
-let err_CALL_ARITY_ERR = "error_call_arity_error"
+(* let err_CALL_ARITY_ERR = "error_call_arity_error"
 
-let err_WRONG_DESTRUCTURE_SIZE = "error_wrong_destructure_size"
+let err_WRONG_DESTRUCTURE_SIZE = "error_wrong_destructure_size" *)
 
 let error_table =
   [ (err_COMP_NOT_NUM, 1L);
@@ -102,7 +102,7 @@ let error_table =
     (err_SET_LOW_INDEX, 13L);
     (err_SET_NOT_NUM, 14L);
     (err_SET_HIGH_INDEX, 15L);
-    (err_CALL_NOT_CLOSURE, 16L);
-    (err_CALL_ARITY_ERR, 17L);
-    (err_WRONG_DESTRUCTURE_SIZE, 18L) ]
+    (err_CALL_NOT_CLOSURE, 16L) ]
 ;;
+(* (err_CALL_ARITY_ERR, 17L);
+    (err_WRONG_DESTRUCTURE_SIZE, 18L) ] *)

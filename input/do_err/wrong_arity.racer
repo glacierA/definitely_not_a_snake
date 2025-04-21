@@ -1,0 +1,2 @@
+let f: [] -> int = (lambda () -> int: 1) in 
+f(1, 2, 3)

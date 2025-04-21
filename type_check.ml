@@ -192,9 +192,12 @@ and type_check_groups (built_ins : (string * typ) list) (decls_list : sourcespan
   (built_ins @ types, errs)
 
 and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
+  (* hack to use type_of *)
   let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
   let arg_errs = List.concat arg_errs_list in
-  if List.length arg_errs = 0 then
+  if List.length arg_errs > 0 then
+    arg_errs
+  else
     let type_of_func = type_of env func_expr in
     let type_of_args = List.map (type_of env) arg_exprs in
     match type_of_func with
@@ -227,8 +230,6 @@ and type_check_app env expr func_expr arg_exprs parametric_types expected_type =
           in *)
           [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
     | _ -> [TypeError (expected_type, expr)]
-  else
-    arg_errs
 
 and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
   match (expr, typ) with

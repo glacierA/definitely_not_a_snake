@@ -1,0 +1,2 @@
+let x: int = 3 in
+    if print<int>(x): print<int>(3) else: print<int>(4)

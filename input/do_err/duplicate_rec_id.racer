@@ -1,0 +1,2 @@
+let rec x = (lambda () ->  int: 1), x = (lambda (a: int) ->  int: 1) in
+x

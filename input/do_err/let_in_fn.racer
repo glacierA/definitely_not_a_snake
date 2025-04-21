@@ -1,0 +1,3 @@
+def im_letting_a_val() -> int:
+	let a: int = 5 in a
+a

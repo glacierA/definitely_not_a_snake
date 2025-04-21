@@ -1,3 +1,0 @@
-def fun(a, a):
-    a
-fun(1,2)

@@ -1,0 +1,5 @@
+def working(three: 'a) -> 'a:
+    three
+and def working(four: 'a, five: 'b) -> 'b:
+    five
+5
