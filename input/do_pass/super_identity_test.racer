@@ -1,0 +1,6 @@
+def identity(x: 'a) -> 'a:
+    x
+
+print<bool>(true);
+print<int>(-15);
+print<nil>(nil);
