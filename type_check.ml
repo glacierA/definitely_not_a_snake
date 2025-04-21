@@ -309,7 +309,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         | BName (_, typ, _) -> type_check_expr env body typ
         | _ -> raise (InternalCompilerError "LetRec should only have names")
       in
-      let env' = List.map get_name_typ bindings in
+      let env' = List.map get_name_typ bindings @ env in
       let err_lists = List.map (type_check_binding env') bindings in
       let errs = List.flatten err_lists in
       let body_errs = type_check_expr env' body typ in
