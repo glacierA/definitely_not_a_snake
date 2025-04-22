@@ -49,7 +49,6 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
         List.for_all2 same_type args1 args2 && same_type out1 out2
       else
         false
-  | TyApp _, TyApp _ -> failwith "NOT YET IMPLEMENTED"
   | TyUnion (name1, variants1), TyUnion (name2, variants2) ->
       let names1, types1 = List.split variants1 in
       let names2, types2 = List.split variants2 in
@@ -57,6 +56,7 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
         name1 = name2 && names1 = names2 && List.for_all2 same_type types1 types2
       else
         false
+  | TyApp _, TyApp _ -> failwith "NOT YET IMPLEMENTED"
   | _, _ -> false
 ;;
 
