@@ -157,12 +157,14 @@ let mismatch_err (expected, actual) =
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (types, defns, body, _) -> (
+      print_endline "AT TYPE CHECK";
       let union_types = get_union_types types in
       let variant_types = get_variant_type types in
       let all_types = union_types @ variant_types in
       let env, errs = type_check_groups all_types built_in_types defns in
       let type_check_errs = type_check_expr all_types env body TyAny in
       let all_errs = errs @ type_check_errs in
+      print_endline "MADE IT THROUGH TYPE CHECK";
       match all_errs with
       | [] -> Ok prog
       | errs -> Error errs )
@@ -456,9 +458,7 @@ and type_check_expr
         | first :: second :: rest -> same_type (first, second) && all_same_typ (second :: rest)
       in
       if expr_errs = [] then
-        let _ = print_endline "HEREEEE" in
         let type_of_expr = type_of types_env env expr in
-        let _ = print_endline "AWAYYYY" in
         match type_of_expr with
         | TyName name -> (
           match try List.assoc name types_env with _ -> failwith "DOG4" with
