@@ -6,6 +6,7 @@ open Errors
 open Utils
 open Constants
 open Graph
+open Types
 module StringSet = Set.Make (String)
 module IntSet = Set.Make (Int)
 
@@ -704,11 +705,12 @@ let rec compile_fun_body
     (free_vars : string list)
     (body : tag aexpr)
     (env : arg name_envt tag_envt)
-    (current_env : tag) =
+    (current_env : tag)
+    (type_env : tag name_envt) =
   let lookup_env = List.assoc current_env env in
   let stack_setup = stack_setup_pushes body env current_env in
   let free_var_moves = move_free_vars free_vars lookup_env in
-  let compiled_body = compile_aexpr body env current_env in
+  let compiled_body = compile_aexpr body env current_env type_env in
   let stack_cleanup = [IMov (Reg RSP, Reg RBP); IPop (Reg RBP)] in
   ([ILabel name], stack_setup @ free_var_moves @ compiled_body @ stack_cleanup @ [IRet])
 
@@ -718,7 +720,7 @@ and request_heap_size size =
       IMov (Reg scratch_reg, qword_const size);
       IAdd (Reg heap_reg, Reg scratch_reg) ]
 
-and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) current_env :
+and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) current_env type_env :
     instruction list =
   match body with
   | CLambda (args, func_body, tag) ->
@@ -727,7 +729,7 @@ and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) curr
       let free_var_args = List.map (fun var -> List.assoc var lookup_env) free_vars in
       let lambda_label = sprintf "lambda_%d" tag in
       let done_label = sprintf "done_%d" tag in
-      let _, body = compile_fun_body lambda_label free_vars func_body env tag in
+      let _, body = compile_fun_body lambda_label free_vars func_body env tag type_env in
       let arity = List.length args in
       let num_free_vars = List.length free_vars in
       let all_closure_data =
@@ -770,19 +772,23 @@ and compile_variant variant_name (elements : tag immexpr list) env tag (type_env
     ([qword_const specific_variant_tag; qword_const (2 * List.length elements)] @ imms)
     variant_tag
 
-and compile_named_fun (fun_name : string) (body : tag cexpr) (env : arg name_envt tag_envt) :
-    instruction list * instruction list =
+and compile_named_fun
+    (fun_name : string)
+    (body : tag cexpr)
+    (env : arg name_envt tag_envt)
+    (type_env : tag name_envt) : instruction list * instruction list =
   let free_vars = free_vars (ACExpr body) in
   let free_vars = List.filter (fun s -> s != fun_name) free_vars in
   match body with
-  | CLambda (_, func_body, tag) -> compile_fun_body fun_name free_vars func_body env tag
+  | CLambda (_, func_body, tag) -> compile_fun_body fun_name free_vars func_body env tag type_env
   | _ -> raise (InternalCompilerError "compile_fun should receive a lambda")
 
 and compile_fun_group
     (functions : (string * tag cexpr) list)
     (tag : tag)
     (env : arg name_envt tag_envt)
-    (current_env : tag) : instruction list =
+    (current_env : tag)
+    (type_env : tag name_envt) : instruction list =
   let fun_size (name, lambda) =
     (* Arity + code pointer + num free + #free *)
     let free_vars = free_vars (ACExpr lambda) in
@@ -796,7 +802,7 @@ and compile_fun_group
   let sizes = List.map fun_size functions in
   let total_words = List.fold_left ( + ) 0 sizes in
   let total_size = word_size * total_words in
-  let compile_function (name, lambda) = compile_named_fun name lambda env in
+  let compile_function (name, lambda) = compile_named_fun name lambda env type_env in
   let join (prelude, body) = prelude @ body in
   let compiled_functions = List.concat (List.map join (List.map compile_function functions)) in
   let lookup_env = List.assoc current_env env in
@@ -843,18 +849,23 @@ and compile_fun_group
   @ setup_func_locals
   @ setup_func_tuples
 
-and compile_aexpr (e : tag aexpr) (env : arg name_envt tag_envt) (current_env : tag) :
-    instruction list =
+and compile_aexpr
+    (e : tag aexpr)
+    (env : arg name_envt tag_envt)
+    (current_env : tag)
+    (type_env : tag name_envt) : instruction list =
   match e with
   | ALet (name, bind, body, _) ->
-      let prelude = compile_cexpr bind env current_env in
-      let body = compile_aexpr body env current_env in
+      let prelude = compile_cexpr bind env current_env type_env in
+      let body = compile_aexpr body env current_env type_env in
       let lookup_env = List.assoc current_env env in
       prelude @ [IMov ((try find lookup_env name with _ -> failwith "ERR 2"), Reg RAX)] @ body
-  | ACExpr cexpr -> compile_cexpr cexpr env current_env
-  | ASeq (fst, snd, _) -> compile_cexpr fst env current_env @ compile_aexpr snd env current_env
+  | ACExpr cexpr -> compile_cexpr cexpr env current_env type_env
+  | ASeq (fst, snd, _) ->
+      compile_cexpr fst env current_env type_env @ compile_aexpr snd env current_env type_env
   | ALetRec (bindings, body, tag) ->
-      compile_fun_group bindings tag env current_env @ compile_aexpr body env current_env
+      compile_fun_group bindings tag env current_env type_env
+      @ compile_aexpr body env current_env type_env
 
 and compile_if
     (cond : tag immexpr)
@@ -862,10 +873,11 @@ and compile_if
     (els : tag aexpr)
     (tag : tag)
     (env : arg name_envt tag_envt)
-    current_env =
+    current_env
+    (type_env : tag name_envt) =
   let cond_imm = compile_imm cond env current_env in
-  let thn_instructions = compile_aexpr thn env current_env in
-  let els_instructions = compile_aexpr els env current_env in
+  let thn_instructions = compile_aexpr thn env current_env type_env in
+  let els_instructions = compile_aexpr els env current_env type_env in
   let is_true_label = sprintf "is_true_%d" tag in
   let done_label = sprintf "done_%d" tag in
   let check_cond_bool = jump_not_bool cond_imm err_IF_NOT_BOOL in
@@ -981,7 +993,8 @@ and compile_shortcircuit
     (expr2 : tag aexpr)
     (tag : tag)
     env
-    current_env =
+    current_env
+    (type_env : tag name_envt) =
   let imm = compile_imm expr1 env current_env in
   let done_label = sprintf "done_%d" tag in
   let short_circuit imm short_circuit_result =
@@ -995,7 +1008,7 @@ and compile_shortcircuit
     [ILabel op_label]
     @ jump_not_bool imm err_LOGIC_NOT_BOOL
     @ short_circuit imm short_circuit_value
-    @ compile_aexpr expr2 env current_env
+    @ compile_aexpr expr2 env current_env type_env
     @ [IMov (Reg scratch_reg, Reg RAX)]
     @ jump_not_bool (Reg scratch_reg) err_LOGIC_NOT_BOOL
     @ [ILabel done_label]
@@ -1105,12 +1118,16 @@ and compile_set_tuple
       IMov (RegOffsetReg (RAX, scratch_reg, word_size, word_size), second_scratch_reg);
       IMov (Reg RAX, new_val_imm) ]
 
-and compile_cexpr (e : tag cexpr) (env : arg name_envt tag_envt) current_env =
+and compile_cexpr
+    (e : tag cexpr)
+    (env : arg name_envt tag_envt)
+    current_env
+    (type_env : tag name_envt) =
   match e with
-  | CIf (cond, thn, els, tag) -> compile_if cond thn els tag env current_env
+  | CIf (cond, thn, els, tag) -> compile_if cond thn els tag env current_env type_env
   | CPrim1 (op, expr, tag) -> compile_prim1 op expr tag env current_env
   | CPrim2 (op, expr1, expr2, tag) -> compile_prim2 op expr1 expr2 tag env current_env
-  | CShortCircuit (op, l, r, tag) -> compile_shortcircuit op l r tag env current_env
+  | CShortCircuit (op, l, r, tag) -> compile_shortcircuit op l r tag env current_env type_env
   | CApp (func, args, call_type, _) -> (
       let arg_imms = List.map (fun arg -> compile_imm arg env current_env) args in
       match (func, call_type) with
@@ -1121,8 +1138,8 @@ and compile_cexpr (e : tag cexpr) (env : arg name_envt tag_envt) current_env =
   | CTuple (elements, _) -> compile_tuple elements env current_env
   | CGetItem (tup, idx, _) -> compile_get_tuple tup idx env current_env
   | CSetItem (tup, idx, new_val, _) -> compile_set_tuple tup idx new_val env current_env
-  | CLambda _ -> compile_anonymous_fun e env current_env
-  | CVariant (name, vals, _) -> failwith ""
+  | CLambda _ -> compile_anonymous_fun e env current_env type_env
+  | CVariant (name, vals, _) -> compile_variant name vals env current_env type_env
   | CMatch _ -> failwith ""
 
 and compile_imm e (env : arg name_envt tag_envt) tag =
@@ -1144,11 +1161,14 @@ let compile_prog ((anfed : tag aprogram), (env : arg name_envt tag_envt)) : stri
   match anfed with
   | AProgram (types, body, tag) ->
       (* ADD TYPES HERE *)
+      let type_env = get_variant_env types in
       let built_in_names = "?error" :: built_in_helpers in
       let built_in_strings = List.map (fun s -> "extern " ^ s) built_in_names in
       let header_functions = List.fold_left (fun s i -> sprintf "%s\n%s" s i) "" built_in_strings in
       let header = sprintf "section .text%s\nglobal ?our_code_starts_here" header_functions in
-      let function_label, comp_body = compile_fun_body "?our_code_starts_here" [] body env tag in
+      let function_label, comp_body =
+        compile_fun_body "?our_code_starts_here" [] body env tag type_env
+      in
       let heap_start =
         [ ILineComment "heap start";
           IInstrComment
