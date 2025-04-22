@@ -80,11 +80,9 @@ let rename (p : tag program) : tag program =
         let body' = helpE env' body in
         ELambda (binds', body', typ, tag)
     | EVariant (name, args, tag) ->
-        (* TODO: Rename variants MAYBE *)
         let args = List.map (helpE env) args in
         EVariant (name, args, tag)
     | EMatch (expr, clauses, tag) ->
-        (* TODO: Rename variants MAYBE *)
         let rename_clause (name, binds, expr) =
           let binds, env' = helpBS env binds in
           (name, binds, helpE env' expr)

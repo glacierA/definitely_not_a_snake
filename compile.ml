@@ -859,7 +859,7 @@ and compile_aexpr
       let prelude = compile_cexpr bind env current_env type_env in
       let body = compile_aexpr body env current_env type_env in
       let lookup_env = List.assoc current_env env in
-      prelude @ [IMov ((try find lookup_env name with _ -> failwith "ERR 2"), Reg RAX)] @ body
+      prelude @ [IMov ((try find lookup_env name with _ -> failwith "ERR 1"), Reg RAX)] @ body
   | ACExpr cexpr -> compile_cexpr cexpr env current_env type_env
   | ASeq (fst, snd, _) ->
       compile_cexpr fst env current_env type_env @ compile_aexpr snd env current_env type_env
