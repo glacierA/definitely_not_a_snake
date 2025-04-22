@@ -421,14 +421,14 @@ and type_check_expr
   | EVariant (name, content, source), typ -> (
     match typ with
     | TyName union_name -> (
-        let union = List.assoc union_name types_env in
+        let union = try List.assoc union_name types_env with _ -> failwith "DOG" in
         match union with
         | TyUnion (_, variants) ->
-            let variant_typ = List.assoc name variants in
+            let variant_typ = try List.assoc name variants with _ -> failwith "DOG2" in
             type_check_variant_to_args variant_typ content source
         | _ -> [TypeError (typ, expr)] )
     | TyAny ->
-        let type_of_name = List.assoc name types_env in
+        let type_of_name = try List.assoc name types_env with _ -> failwith "DOG3" in
         type_check_variant_to_args type_of_name content source
     | _ -> [TypeError (typ, expr)] )
   | EMatch (expr, branches, source), typ ->
@@ -461,7 +461,7 @@ and type_check_expr
         let _ = print_endline "AWAYYYY" in
         match type_of_expr with
         | TyName name -> (
-          match List.assoc name types_env with
+          match try List.assoc name types_env with _ -> failwith "DOG4" with
           | TyUnion (_, variants) ->
               let num_variants = List.length variants in
               let num_branches = List.length branches in
