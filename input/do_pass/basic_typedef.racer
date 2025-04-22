@@ -1,0 +1,5 @@
+type list =
+| Empty
+| Cons 'a * list
+
+5
