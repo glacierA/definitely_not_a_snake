@@ -45,6 +45,10 @@ let rec deepest_stack e (env : arg name_envt tag_envt) (current_env : tag) =
         (* let new_env = List.mapi (fun i a -> (a, RegOffset (i + 3, RBP))) args @ env in *)
         (* deepest_stack body new_env tag *)
     | CImmExpr i -> helpI i
+    | CVariant (_, contents, _) -> List.fold_left max 0 (List.map helpI contents)
+    | CMatch (e, branches, _) ->
+        List.fold_left max 0
+          (helpI e :: List.map (fun (_, _, branch_body) -> helpA branch_body) branches)
   and helpI i =
     match i with
     | ImmNil _ -> 0
@@ -101,6 +105,9 @@ and free_varsC name_env e : string list =
         let new_env = env_mappings @ name_env in
         free_varsA new_env body
     | CImmExpr i -> helpI i
+    | CVariant (_, contents, _) -> List.concat (List.map helpI contents)
+    | CMatch (e, contents, _) ->
+        helpI e @ List.concat (List.map (fun (_, _, a) -> free_varsA name_env a) contents)
   in
   List.sort_uniq compare unsorted_vars
 
@@ -146,6 +153,12 @@ let free_vars_cache (prog : tag aprogram) : (tag * StringSet.t) aprogram =
     | CSetItem (t, idx, v, tag) -> CSetItem (cacheI t, cacheI idx, cacheI v, (tag, free_vars))
     | CLambda (args, body, tag) -> CLambda (args, cacheA body, (tag, free_vars))
     | CImmExpr i -> CImmExpr (cacheI i)
+    | CVariant (name, contents, tag) -> CVariant (name, List.map cacheI contents, (tag, free_vars))
+    | CMatch (e, branches, tag) ->
+        CMatch
+          ( cacheI e,
+            List.map (fun (name, binds, body) -> (name, binds, cacheA body)) branches,
+            (tag, free_vars) )
   and cacheI i : (tag * StringSet.t) immexpr =
     let free_vars = free_varsI i in
     match i with
@@ -284,6 +297,22 @@ let rec live_in_exp (e : (tag * StringSet.t) aexpr) :
     | CImmExpr i ->
         let expr, live_out = helpI i in
         (CImmExpr expr, live_out)
+    | CVariant (name, vals, (tag, free_vars)) ->
+        let vals_imms = List.map helpI vals in
+        let imms, _ = List.split vals_imms in
+        let live_var_imms = combine_live_vars (List.map get_metadata_I imms) in
+        (CVariant (name, imms, (tag, free_vars, live_var_imms)), live_out)
+    | CMatch (e, branches, (tag, free_vars)) ->
+        let e_imm, _ = helpI e in
+        let branch_bodies = List.map (fun (_, _, body) -> body) branches in
+        let helped_branch_bodies = List.map helpA branch_bodies in
+        let helped_branch_bodies, _ = List.split helped_branch_bodies in
+        let live_vars_in_sub_exprs =
+          combine_live_vars (get_metadata_I e_imm :: List.map get_metadata_A helped_branch_bodies)
+        in
+        let replace_body (name, args, _) body = (name, args, body) in
+        let recombined_branches = List.map2 replace_body branches helped_branch_bodies in
+        (CMatch (e_imm, recombined_branches, (tag, free_vars, live_vars_in_sub_exprs)), live_out)
   and helpI immexpr live_out : (tag * StringSet.t * StringSet.t) immexpr * StringSet.t =
     let _, free_vars = get_metadata_I immexpr in
     let live_in = StringSet.union live_out free_vars in
@@ -1098,6 +1127,8 @@ and compile_cexpr (e : tag cexpr) (env : arg name_envt tag_envt) current_env =
   | CGetItem (tup, idx, _) -> compile_get_tuple tup idx env current_env
   | CSetItem (tup, idx, new_val, _) -> compile_set_tuple tup idx new_val env current_env
   | CLambda _ -> compile_anonymous_fun e env current_env
+  | CVariant _ -> failwith ""
+  | CMatch _ -> failwith ""
 
 and compile_imm e (env : arg name_envt tag_envt) tag =
   match e with

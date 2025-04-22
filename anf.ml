@@ -13,6 +13,8 @@ let gen_name expr =
   | EGetItem (_, _, tag) -> sprintf "getitem_%d" tag
   | ESetItem (_, _, _, tag) -> sprintf "setitem_%d" tag
   | ELambda (_, _, _, tag) -> sprintf "lambda_%d" tag
+  | EVariant (_, _, tag) -> sprintf "variant_%d" tag
+  | EMatch (_, _, tag) -> sprintf "match_%d" tag
   | _ -> raise (InternalCompilerError "Only need to generate names for exprs that become cexprs")
 ;;
 
@@ -96,6 +98,16 @@ let rec helpC (e : tag expr) : unit cexpr * unit anf_bind list =
       let contexts = List.concat context_lists in
       let body_ans, body_context = helpC body in
       (body_ans, contexts @ [BLetRec new_bindings] @ body_context)
+  | EVariant (type_name, contents, _) ->
+      let contents_immediates = List.map helpI contents in
+      let imms, contexts = List.split contents_immediates in
+      (CVariant (type_name, imms, ()), List.concat contexts)
+  | EMatch (matched_expr, branches, _) ->
+      let matched_i, matched_context = helpI matched_expr in
+      let help_branch (branch_type, binds, branch_body) =
+        (branch_type, List.map bind_to_name binds, helpA branch_body)
+      in
+      (CMatch (matched_i, List.map help_branch branches, ()), matched_context)
   | _ ->
       let imm, setup = helpI e in
       (CImmExpr imm, setup)
@@ -131,7 +143,16 @@ and helpI (e : tag expr) : unit immexpr * unit anf_bind list =
       let contexts = List.concat context_lists in
       let body_ans, body_context = helpI body in
       (body_ans, contexts @ [BLetRec new_bindings] @ body_context)
-  | ETuple _ | EGetItem _ | ESetItem _ | EPrim1 _ | EPrim2 _ | EIf _ | ELambda _ | EApp _ ->
+  | ETuple _
+   |EGetItem _
+   |ESetItem _
+   |EPrim1 _
+   |EPrim2 _
+   |EIf _
+   |ELambda _
+   |EApp _
+   |EMatch _
+   |EVariant _ ->
       let cexpr, context = helpC e in
       let name = gen_name e in
       (ImmId (name, ()), context @ [BLet (name, cexpr)])
