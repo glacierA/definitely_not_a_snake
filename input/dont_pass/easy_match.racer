@@ -1,3 +1,0 @@
-type list = Empty | Cons int * list 
-
-5
