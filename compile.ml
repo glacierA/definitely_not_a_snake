@@ -568,7 +568,14 @@ let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt 
       arg name_envt tag_envt =
     match ce with
     | CIf (_, thn, els, _) ->
-        stack_allocation_aexpr thn next current_env @ stack_allocation_aexpr els next current_env
+        let fake_next1 = ref !next in
+        let fake_next2 = ref !next in
+        let env =
+          stack_allocation_aexpr thn fake_next1 current_env
+          @ stack_allocation_aexpr els fake_next2 current_env
+        in
+        next := max !fake_next1 !fake_next2;
+        env
     | CShortCircuit (_, _, right, _) -> stack_allocation_aexpr right next current_env
     | CLambda (args, body, new_env_tag) -> stack_allocation_lambda args body new_env_tag
     | CMatch (_, branches, _) ->
