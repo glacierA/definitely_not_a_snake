@@ -407,7 +407,8 @@ and type_check_expr
         | _, [item] -> type_check_expr types_env env item type_of_name
         | _, items -> type_check_expr types_env env (ETuple (items, source)) type_of_name )
     | _ -> [TypeError (typ, expr)] )
-  | EMatch (e, branches, _), typ -> []
+  | EMatch (e, branches, _), typ -> [] (* match typ with 
+    | TyName union_name *)
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       [TypeError (typ, expr)]
