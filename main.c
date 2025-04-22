@@ -130,6 +130,7 @@ SNAKEVAL equal(SNAKEVAL val1, SNAKEVAL val2)
 }
 
 uint64_t tupleCounter = 0;
+uint64_t variantCounter = 0;
 void printHelp(FILE *out, SNAKEVAL val)
 {
   if (val == NIL)
@@ -216,6 +217,31 @@ void printHelp(FILE *out, SNAKEVAL val)
     fprintf(out, ")");
     // Unmark this tuple: restore its length
     // *(addr) = len * 2; // length is encoded
+  }
+  else if ((val & VARIANT_TAG_MASK) == VARIANT_TAG)
+
+  {
+
+    uint64_t *addr = (uint64_t *)(val - TUPLE_TAG);
+    if ((*addr & 0x8000000000000000) != 0)
+    {
+      fprintf(out, "<cyclic tuple %d>", (int)(*addr & 0x7FFFFFFFFFFFFFFF));
+      return;
+    }
+
+    uint64_t len = addr[1] / 2;
+
+    *(addr) = 0x8000000000000000 | (++variantCounter);
+    fprintf(out, "(");
+    for (uint64_t i = 1; i <= len; i++)
+    {
+      if (i > 1)
+        fprintf(out, ", ");
+      printHelp(out, addr[i + 1]);
+    }
+    if (len == 1)
+      fprintf(out, ", ");
+    fprintf(out, ")");
   }
   else
   {
