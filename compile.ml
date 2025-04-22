@@ -1008,7 +1008,8 @@ and compile_prim2
         ILabel done_label ]
   in
   let compare_num comparison_name (jump_constructor : string -> instruction) =
-    validate_nums err_COMP_NOT_NUM @ compare_values comparison_name jump_constructor
+    (* validate_nums err_COMP_NOT_NUM @  *)
+    compare_values comparison_name jump_constructor
   in
   match op with
   | CPlus -> arithmetic_op [IAdd (Reg RAX, Reg scratch_reg)]
