@@ -517,6 +517,9 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
     | CIf (_, thn, els, _) -> merge_envs (register_allocation_A thn @ register_allocation_A els)
     | CShortCircuit (_, _, right, _) -> register_allocation_A right
     | CLambda (args, body, (tag, _, _)) -> register_allocation_lambda args body tag
+    | CMatch (_, branches, _) ->
+        let branch_bodies = List.map (fun (_, _, body) -> body) branches in
+        merge_envs (List.concat (List.map register_allocation_A branch_bodies))
     | _ -> []
   in
   let free_vars = free_vars_cache prog in
@@ -563,6 +566,10 @@ let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt 
         stack_allocation_aexpr thn next current_env @ stack_allocation_aexpr els next current_env
     | CShortCircuit (_, _, right, _) -> stack_allocation_aexpr right next current_env
     | CLambda (args, body, new_env_tag) -> stack_allocation_lambda args body new_env_tag
+    | CMatch (_, branches, _) ->
+        let alloc_a = fun aexpr -> stack_allocation_aexpr aexpr next current_env in
+        let branch_bodies = List.map (fun (_, _, body) -> body) branches in
+        List.concat (List.map alloc_a branch_bodies)
     | _ -> []
   and stack_allocation_aexpr (e : tag aexpr) (next : int ref) (current_env : tag) :
       arg name_envt tag_envt =
