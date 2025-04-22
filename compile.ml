@@ -990,9 +990,9 @@ and compile_prim2
   in
   (* arithmetic ops assumes the left operand is in RAX and the right operand is in scratch_reg *)
   let arithmetic_op arith_instructions =
-    let check_num_tags = validate_nums err_ARITH_NOT_NUM in
+    (* let check_num_tags = validate_nums err_ARITH_NOT_NUM in *)
     let check_overflow = [IJo (Label err_OVERFLOW)] in
-    check_num_tags @ move_imms_to_registers @ arith_instructions @ check_overflow
+    move_imms_to_registers @ arith_instructions @ check_overflow
   in
   (* jump constructor only takes in jg, jge, jl, jle *)
   (* Check type of imm2 first so that we can move it to r11 and leave imm1 in rax *)
