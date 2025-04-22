@@ -116,6 +116,8 @@ let desugar (p : sourcespan program) : unit program =
           List.map (fun (name, bound) -> (name, bound, ())) zipped_bindings
         in
         ELetRec (bindings, helpE body, ())
+    | EVariant (s, stuff, _) -> failwith ""
+    | EMatch (matched_expr, cases, _) -> failwith ""
   in
   helpP p
 ;;

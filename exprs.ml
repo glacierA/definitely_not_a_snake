@@ -309,8 +309,10 @@ and untagE e =
   | ELetRec (binds, body, _) ->
       ELetRec (List.map (fun (b, e, _) -> (untagB b, untagE e, ())) binds, untagE body, ())
   | ELambda (binds, body, typ, _) -> ELambda (List.map untagB binds, untagE body, typ, ())
-  | EVariant (name, args, _) -> EVariant (name, args, ())
-  | EMatch (expr, clauses, t) -> EMatch (expr, clauses, ())
+  | EVariant (name, args, _) -> EVariant (name, List.map untagE args, ())
+  | EMatch (expr, clauses, _) ->
+      let untag_match_clause (name, binds, expr) = (name, List.map untagB binds, untagE expr) in
+      EMatch (untagE expr, List.map untag_match_clause clauses, ())
 
 and untagB b =
   match b with
@@ -377,7 +379,7 @@ let atag (p : 'a aprogram) : tag aprogram =
     | CMatch (name, clauses, _) ->
         let match_tag = tag () in
         let tag_clause (name, args, body) = (name, args, helpA body) in
-        CMatch (name, List.map tag_clause clauses, match_tag)
+        CMatch (helpI name, List.map tag_clause clauses, match_tag)
   and helpI (i : 'a immexpr) : tag immexpr =
     match i with
     | ImmNil _ -> ImmNil (tag ())
