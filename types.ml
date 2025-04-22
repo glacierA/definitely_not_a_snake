@@ -1,3 +1,5 @@
+type 'a name_envt = (string * 'a) list
+
 type typ =
   | TyBlank (* the programmer didn't write down a type at all. For later use *)
   | TyNil
@@ -52,4 +54,4 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
   | _, _ -> false
 ;;
 
-let get_variant_env (typedef : 'a typedef list) : int name_envt = []
+let get_variant_env (typedef : 'a typedef list) : tag name_envt = []
