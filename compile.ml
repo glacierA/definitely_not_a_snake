@@ -572,16 +572,35 @@ let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt 
     | CShortCircuit (_, _, right, _) -> stack_allocation_aexpr right next current_env
     | CLambda (args, body, new_env_tag) -> stack_allocation_lambda args body new_env_tag
     | CMatch (_, branches, _) ->
-        let alloc_a = fun aexpr -> stack_allocation_aexpr aexpr next current_env in
-        let branch_bodies = List.map (fun (_, _, body) -> body) branches in
-        List.concat (List.map alloc_a branch_bodies)
+        let allocate_branches branches =
+          let next_clones = List.map (fun _ -> ref !next) branches in
+          let zipped = List.combine next_clones branches in
+          let allocate_each_branch =
+           fun (next, (_, args, body)) ->
+            let create_bind_for_arg name = (name, RegOffset (-tag_ref next, RBP)) in
+            let env_additions = List.map create_bind_for_arg args in
+            [(current_env, env_additions)] @ stack_allocation_aexpr body next current_env
+          in
+          let allocation = List.map allocate_each_branch zipped in
+          let max_next = List.fold_left max (-1) (List.map (fun next -> !next) next_clones) in
+          next := max_next;
+          List.flatten allocation
+        in
+        allocate_branches branches
     | _ -> []
   and stack_allocation_aexpr (e : tag aexpr) (next : int ref) (current_env : tag) :
       arg name_envt tag_envt =
     match e with
     | ACExpr cexpr -> stack_allocation_cexpr cexpr next current_env
     | ASeq (fst, snd, _) ->
-        stack_allocation_cexpr fst next current_env @ stack_allocation_aexpr snd next current_env
+        let fake_next1 = ref !next in
+        let fake_next2 = ref !next in
+        let env =
+          stack_allocation_cexpr fst fake_next1 current_env
+          @ stack_allocation_aexpr snd fake_next2 current_env
+        in
+        next := max !fake_next1 !fake_next2;
+        env
     | ALet (name, binding, body, _) ->
         let binding_allocations = stack_allocation_cexpr binding next current_env in
         let name_allocation = [(current_env, [(name, RegOffset (-tag_ref next, RBP))])] in
@@ -1158,7 +1177,9 @@ and compile_match
         @ [IMov (Reg scratch_reg, RegOffset (0, scratch_reg))]
       in
       load_variant_tag_into_scratch_reg
-      @ [ ICmp (Reg scratch_reg, qword_const (List.assoc name type_env));
+      @ [ ICmp
+            ( Reg scratch_reg,
+              qword_const (try List.assoc name type_env with _ -> failwith ("THREE: " ^ name)) );
           IJe (Label (variant_label name)) ]
     in
     List.concat (List.map help branches)
