@@ -728,29 +728,14 @@ and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) curr
       let lambda_label = sprintf "lambda_%d" tag in
       let done_label = sprintf "done_%d" tag in
       let _, body = compile_fun_body lambda_label free_vars func_body env tag in
-      let fun_tuple_size = 3 + List.length free_vars in
-      let fun_tuple_size =
-        if fun_tuple_size mod 2 == 1 then
-          fun_tuple_size + 1
-        else
-          fun_tuple_size
-      in
       let arity = List.length args in
       let num_free_vars = List.length free_vars in
-      let move_value_into_tuple_offset offset arg =
-        [IMov (Reg scratch_reg, arg); IMov (RegOffset (offset, RAX), Reg scratch_reg)]
-      in
-      let allocate_heap_space = request_heap_size (word_size * fun_tuple_size) in
       let all_closure_data =
         [qword_const (2 * arity); Label lambda_label; qword_const num_free_vars] @ free_var_args
       in
-      let populate_closure_data =
-        List.concat
-          (List.mapi (fun idx arg -> move_value_into_tuple_offset idx arg) all_closure_data)
-      in
+      let populate_closure_data = compile_heap_block all_closure_data (Int64.to_int closure_tag) in
       [IJmp (Label done_label)] @ [ILabel lambda_label] @ body @ [ILabel done_label]
-      @ allocate_heap_space @ populate_closure_data
-      @ [IAdd (Reg RAX, Sized (QWORD_PTR, Const closure_tag))]
+      @ populate_closure_data
   | _ -> raise (InternalCompilerError "Compile_anonymous_fun only takes lambdas")
 
 and compile_heap_block (elements : arg list) (type_tag : tag) : instruction list =
@@ -774,26 +759,6 @@ and compile_tuple (elements : tag immexpr list) env tag =
   let imms = List.map (fun imm -> compile_imm imm env tag) elements in
   let size = List.length elements in
   compile_heap_block (qword_const (2 * size) :: imms) (Int64.to_int tuple_tag)
-(* let size = List.length elements in
-  let imms = List.map (fun imm -> compile_imm imm env tag) elements in
-  let set_tuple_words =
-    List.concat
-      (List.mapi
-         (fun idx imm ->
-           [IMov (Reg scratch_reg, imm); IMov (RegOffset (idx + 1, RAX), Reg scratch_reg)] )
-         imms )
-  in
-  let num_words_to_request =
-    if (size + 1) (*Length word*) mod 2 == 1 then
-      size + 2
-    else
-      size + 1
-  in
-  let total_size = num_words_to_request * word_size in
-  request_heap_size total_size
-  @ move_const_to_arg (RegOffset (0, RAX)) (2 * size)
-  @ set_tuple_words *)
-(* @ add_number_to_register RAX 1 TUPLE TAG *)
 
 (** much like a tuple, generate instructions to store in heap memory a custom user type in the shape 
   [variant, num elements, element1, element2, ...] 
