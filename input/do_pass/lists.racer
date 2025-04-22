@@ -13,7 +13,7 @@ and def sum(l: intlist) -> int:
     | Empty -> 0
     | Cons(first, rest) -> first + sum(rest)
 
-and def append(l1: intlist, l2: intlist) -> int:
+and def append(l1: intlist, l2: intlist) -> intlist:
     match l1 with
     | Empty -> l2
     | Cons(first, rest) -> Cons(first, append(rest))
