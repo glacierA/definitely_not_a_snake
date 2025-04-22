@@ -299,7 +299,10 @@ and type_check_expr
       let els_errs = type_check_expr types_env env els typ in
       let diverge_errs =
         if thn_errs = [] && els_errs = [] && not (same_type (type_of env thn, type_of env els)) then
-          [InternalCompilerError "Divergent if branches"]
+          [ InternalCompilerError
+              (Printf.sprintf "Divergent if branches %s and %s"
+                 (string_of_type (type_of env thn))
+                 (string_of_type (type_of env els)) ) ]
         else
           []
       in
