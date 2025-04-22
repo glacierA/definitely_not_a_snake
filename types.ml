@@ -51,3 +51,5 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
   | TyUnion _, TyUnion _ -> failwith "NOT YET IMPLEMENTED"
   | _, _ -> false
 ;;
+
+let get_variant_env (typedef : 'a typedef list) : int name_envt = []
