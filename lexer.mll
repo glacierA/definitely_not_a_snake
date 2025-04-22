@@ -93,6 +93,7 @@ rule token = parse
   | "of" { OF }
   | "match" { MATCH }
   | "with" { WITH }
+  | "ref" { REF }
   | ident as x { if x = "_" then UNDERSCORE else ID x }
   | tyident as x { TYID x }
   | variant as x { VARIANT x }

@@ -174,6 +174,7 @@ tuple_typs:
 tuple_typ:
   | LPARENNOSPACE RPAREN { TyTup([]) }
   | LPARENSPACE RPAREN { TyTup([]) }
+  | typ REF {TyTup([$1]) }
   | typ TIMES tuple_typs  { TyTup($1::$3) }
 
 typs:
