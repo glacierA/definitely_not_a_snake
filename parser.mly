@@ -8,8 +8,8 @@ let tok_span(start, endtok) = (Parsing.rhs_start_pos start, Parsing.rhs_end_pos 
 %}
 
 %token <int64> NUM
-%token <string> ID TYID
-%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE LESS GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW 
+%token <string> ID TYID TYPE VARIANT
+%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE LESS GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW BAR TYPEDEFSTART OF
 
 %right SEMI
 %left COLON COLONEQ
@@ -182,8 +182,30 @@ decls :
   | { [] }
   | declgroup decls { $1::$2 }
 
+def_variant :
+  | VARIANT { ($1, TyTup([]), full_span()) }
+  | VARIANT OF typ {($1, $3, full_span())}
+
+def_variants:
+  | def_variant { [$1] }
+  | def_variant BAR def_variants { $1::$3 }
+  | BAR def_variant BAR def_variants { $2::$4 }
+
+typedef :
+  | TYPEDEFSTART TYPE EQUAL def_variants {($2, $4, full_span())}
+
+typedefinitions:
+  | typedef { [$1] }
+  | typedef ANDDEF typedefinitions { $1::$3 }
+
+typedefgroup :
+  | typedefinitions { UnionGroup($1) }
+
+typedefs :
+  | { [] }
+  | typedefgroup typedefs { $1::$2 }
 
 program :
-  | decls expr EOF { Program([], $1, $2, full_span()) }
+  | typedefs decls expr EOF { Program($1, $2, $3, full_span()) }
 
 %%

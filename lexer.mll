@@ -18,13 +18,18 @@ let ignore_new_line lexbuf =
 let dec_digit = ['0'-'9']
 let signed_int = dec_digit+ | ('-' dec_digit+)
 
-let ident = ['a'-'z' 'A'-'Z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
+let ident = ['a'-'z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
+
+let tyident = "'"['a'-'z' 'A'-'Z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
+
+let type = ['a'-'z']['a'-'z' 'A'-'Z' '0'-'9' '_']*
+
+let variant = ['A'-'Z']['a'-'z' 'A'-'Z' '0'-'9' '_']*
 
 (* let type_annotation = ['a'-'z']['a'-'z' 'A'-'Z' '0'-'9' '_']* *)
 
 let blank = [' ' '\t']+
 
-let tyident = "'"['a'-'z' 'A'-'Z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
 
 let space = [' ' '\t' '\n']+
 
@@ -85,8 +90,13 @@ rule token = parse
   | "end" { END }
   | "rec" { REC }
   | "shadow" { SHADOW }
+  | "|" { BAR }
+  | "type" { TYPEDEFSTART }
+  | "of" { OF }
   | ident as x { if x = "_" then UNDERSCORE else ID x }
   | tyident as x { TYID x }
+  | type as x { TYPE x}
+  | variant as x { VARIANT x}
   | eof { EOF }
   | _ as c { failwith (sprintf "Unrecognized character: %c" c) }
 
