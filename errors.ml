@@ -39,11 +39,19 @@ exception TypeMismatchError of typ * sourcespan expr * typ
 exception
   DeclArity of string * int * int * sourcespan (* name, num args, num types, where defined *)
 
-exception TupleDestructureMismatchError of sourcespan expr * int * sourcespan
+exception
+  TupleDestructureMismatchError of
+    sourcespan expr * int * sourcespan (*Expression, number of arg sit actually has*)
 
-exception AppArityMismatchError of sourcespan expr * int * int * sourcespan
+exception
+  AppArityMismatchError of
+    sourcespan expr * int * int * sourcespan (*Function, expected args, applied args *)
 
 exception AccessNotTuple of sourcespan expr
+
+exception GetTooLow of sourcespan expr * int * int
+
+exception GetTooHigh of sourcespan expr * int * int
 
 let known_compiletime_exn exn =
   match exn with
@@ -65,6 +73,8 @@ let known_compiletime_exn exn =
    |TupleDestructureMismatchError _
    |TypeMismatchError _
    |AccessNotTuple _
+   |GetTooLow _
+   |GetTooHigh _
    |Arity _ -> true
   | _ -> false
 ;;
@@ -111,6 +121,14 @@ let print_error exn =
       let source = get_tag_E expr in
       sprintf "Expected value of type %s at %s but got %s of type %s" (string_of_type expected)
         (string_of_sourcespan source) (string_of_expr expr) (string_of_type given)
+  | GetTooLow (expr, tuple_size, given) ->
+      let source = get_tag_E expr in
+      sprintf "The index %d is too low for the tuple %s, at %s, with %d elements" given
+        (string_of_expr expr) (string_of_sourcespan source) tuple_size
+  | GetTooHigh (expr, tuple_size, given) ->
+      let source = get_tag_E expr in
+      sprintf "The index %d is too high for the tuple %s, at %s, with %d elements" given
+        (string_of_expr expr) (string_of_sourcespan source) tuple_size
   | ShouldBeFunction (name, loc) ->
       sprintf "The function %s, at %s, should be function" name (string_of_sourcespan loc)
   | LetRecNonFunction (bind, loc) ->

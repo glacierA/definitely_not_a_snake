@@ -19,13 +19,11 @@ let rec get_type_of_bind bind =
   | BTuple (binds, _) -> TyTup (List.map get_type_of_bind binds)
 ;;
 
-let check_bounds size idx =
+let check_bounds expr size idx =
   if Int64.compare idx Int64.zero < 0 then
-    [InternalCompilerError "INDEX TOO LOW ERROR"]
-  (* TODO: Create Index too low error *)
+    [GetTooLow (expr, size, Int64.to_int idx)]
   else if Int64.compare idx (Int64.of_int size) >= 0 then
-    [InternalCompilerError "INDEX TOO HIGH ERROR"]
-  (* TODO: Create Index too high error *)
+    [GetTooHigh (expr, size, Int64.to_int idx)]
   else
     []
 ;;
@@ -87,7 +85,7 @@ let type_check_tuple_access
   let tuple_typ = type_of env tup_expr in
   match tuple_typ with
   | TyTup types ->
-      let tuple_bounds_errs = check_bounds (List.length types) index in
+      let tuple_bounds_errs = check_bounds tup_expr (List.length types) index in
       if List.length tuple_bounds_errs = 0 then
         let nth_type = List.nth types (Int64.to_int index) in
         if same_type typ nth_type then
