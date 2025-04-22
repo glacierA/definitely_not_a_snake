@@ -1,6 +1,6 @@
 type int_bin_tree = Leaf | Node of int * int_bin_tree * int_bin_tree 
 
-let x: int_bin_tree = Node(1, Node(2), Leaf) in
+let x: int_bin_tree = Node(1, Node(2, Leaf, Leaf), Leaf) in
 let rec reverse_bin_tree: [int_bin_tree] -> int_bin_tree = 
     (lambda (bin: int_bin_tree) -> int_bin_tree: 
         match bin with 
