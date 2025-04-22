@@ -116,8 +116,18 @@ let desugar (p : sourcespan program) : unit program =
           List.map (fun (name, bound) -> (name, bound, ())) zipped_bindings
         in
         ELetRec (bindings, helpE body, ())
-    | EVariant (s, stuff, _) -> failwith ""
-    | EMatch (matched_expr, cases, _) -> failwith ""
+    | EVariant (name, args, _) -> EVariant (name, List.map helpE args, ())
+    | EMatch (matched_expr, cases, _) ->
+        let desugared_expr = helpE matched_expr in
+        let desugar_case (name, binds, body) =
+          let untagged_binds = List.map untagB binds in
+          let desugared_body = helpE body in
+          let destructured_binds, body_with_destructured_tuples =
+            List.fold_left destructure_bind ([], desugared_body) untagged_binds
+          in
+          (name, destructured_binds, body_with_destructured_tuples)
+        in
+        EMatch (desugared_expr, List.map desugar_case cases, ())
   in
   helpP p
 ;;
