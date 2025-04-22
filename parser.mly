@@ -8,7 +8,7 @@ let tok_span(start, endtok) = (Parsing.rhs_start_pos start, Parsing.rhs_end_pos 
 %}
 
 %token <int64> NUM
-%token <string> ID TYID TYPE VARIANT
+%token <string> ID TYID VARIANT
 %token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE LESS GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW BAR TYPEDEFSTART OF
 
 %right SEMI
@@ -118,6 +118,8 @@ binop_operand :
   | LPARENSPACE LAMBDA LPARENSPACE binds RPAREN ARROW typ COLON expr RPAREN { ELambda($4, $9, $7, full_span()) }
   | LPARENSPACE LAMBDA LPARENNOSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
   | LPARENSPACE LAMBDA LPARENSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
+  // Union Constructors
+  | VARIANT {EVariant($1, [], full_span())}
   // Simple cases
   | const { $1 }
   | id { $1 }
@@ -144,6 +146,7 @@ typ:
   | BOOL { TyBool }
   | INT { TyInt }
   | TYID { TyVar ($1) }
+  | ID { TyName ($1) }
   | LPARENSPACE typ RPAREN { $2 }
   | LPARENNOSPACE typ RPAREN { $2 }
   | tuple_typ { $1 }
@@ -192,7 +195,7 @@ def_variants:
   | BAR def_variant BAR def_variants { $2::$4 }
 
 typedef :
-  | TYPEDEFSTART TYPE EQUAL def_variants {($2, $4, full_span())}
+  | TYPEDEFSTART ID EQUAL def_variants {($2, $4, full_span())}
 
 typedefinitions:
   | typedef { [$1] }

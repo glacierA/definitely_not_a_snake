@@ -1,5 +1,8 @@
-type list =
-| Empty
-| Cons 'a * list
+type tau = Empty
 
+type gamma = None | Cons of 'a * gamma
+
+type alpha =
+    | Leaf
+    | Node of 'a * alpha * alpha
 5

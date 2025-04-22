@@ -22,8 +22,6 @@ let ident = ['a'-'z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
 
 let tyident = "'"['a'-'z' 'A'-'Z' '_']['a'-'z' 'A'-'Z' '0'-'9' '_']*
 
-let type = ['a'-'z']['a'-'z' 'A'-'Z' '0'-'9' '_']*
-
 let variant = ['A'-'Z']['a'-'z' 'A'-'Z' '0'-'9' '_']*
 
 (* let type_annotation = ['a'-'z']['a'-'z' 'A'-'Z' '0'-'9' '_']* *)
@@ -95,8 +93,7 @@ rule token = parse
   | "of" { OF }
   | ident as x { if x = "_" then UNDERSCORE else ID x }
   | tyident as x { TYID x }
-  | type as x { TYPE x}
-  | variant as x { VARIANT x}
+  | variant as x { VARIANT x }
   | eof { EOF }
   | _ as c { failwith (sprintf "Unrecognized character: %c" c) }
 
