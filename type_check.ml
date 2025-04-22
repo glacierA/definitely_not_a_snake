@@ -74,13 +74,15 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
   | ENumber _ -> TyInt (* by T-Int *)
   | EBool _ -> TyBool (* by T-Bool *)
   | ENil _ -> TyNil
-  | EId (id, _) ->
+  | EId (id, source) ->
       let typ =
         try List.assoc id env
         with _ ->
           print_endline "ERROR:";
           List.iter print_endline (List.map fst env);
-          raise (InternalCompilerError (Printf.sprintf "TEMP ERROR: %s" id))
+          raise
+            (InternalCompilerError
+               (Printf.sprintf "TEMP ERROR: %s at %s" id (string_of_sourcespan source)) )
       in
       typ
   | EIf (_, thn, _, _) -> type_of env thn
