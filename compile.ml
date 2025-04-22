@@ -1256,7 +1256,6 @@ let compile_error_section ((name, code) : string * int64) : instruction list =
 ;;
 
 let compile_prog ((anfed : tag aprogram), (env : arg name_envt tag_envt)) : string =
-  print_endline "MADE IT TO COMPILE";
   match anfed with
   | AProgram (types, body, tag) ->
       (* ADD TYPES HERE *)
