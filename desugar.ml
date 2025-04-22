@@ -40,11 +40,13 @@ let rec bind_to_binding (bind : unit bind) (expr : unit expr) : unit binding lis
 ;;
 
 let destructure_bind (old_binds, old_body) bind =
+  let bind_type = get_type_of_bind bind in
   match bind with
-  | BBlank _ | BName _ -> (old_binds @ [bind], old_body)
+  | BBlank _ -> (old_binds @ [BName (gensym "arg_", bind_type, ())], old_body)
+  | BName _ -> (old_binds @ [bind], old_body)
   | BTuple (_, _) ->
       let arg_name = gensym "arg_" in
-      let new_bind = BName (arg_name, get_type_of_bind bind, ()) in
+      let new_bind = BName (arg_name, bind_type, ()) in
       let arg_id = EId (arg_name, ()) in
       let bindings = bind_to_binding bind arg_id in
       (new_bind :: old_binds, List.fold_left combine_binding old_body bindings)
