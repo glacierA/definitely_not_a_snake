@@ -58,7 +58,15 @@ let rec type_of
     (type_env : (string * typ) list)
     (var_env : (string * typ) list)
     (expr : sourcespan expr) : typ =
-  let find_parent_of_variant name env = List.assoc name env in
+  let find_parent_of_variant name env =
+    let _, types = List.split env in
+    let correct_type typ =
+      match typ with
+      | TyUnion (_, variants) -> List.mem_assoc name variants
+      | _ -> false
+    in
+    try List.find correct_type types with _ -> failwith "CHECKING"
+  in
   match expr with
   | ENumber _ -> TyInt (* by T-Int *)
   | EBool _ -> TyBool (* by T-Bool *)
