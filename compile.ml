@@ -112,7 +112,13 @@ and free_varsC name_env e : string list =
     | CImmExpr i -> helpI i
     | CVariant (_, contents, _) -> List.concat (List.map helpI contents)
     | CMatch (e, contents, _) ->
-        helpI e @ List.concat (List.map (fun (_, _, a) -> free_varsA name_env a) contents)
+        helpI e
+        @ List.concat
+            (List.map
+               (fun (_, args, a) ->
+                 let args_env = List.map (fun a -> (a, ())) args in
+                 free_varsA (args_env @ name_env) a )
+               contents )
   in
   List.sort_uniq compare unsorted_vars
 
@@ -1176,9 +1182,9 @@ and compile_match
       List.concat
         (List.mapi
            (fun idx bind ->
-             [ IMov
-                 ( (try find lookup_env bind with _ -> failwith "ERR 2"),
-                   RegOffset (idx + 2, scratch_reg) ) ] )
+             load_variant_tuple_location_into_scratch
+             @ [ IMov (Reg scratch_reg, RegOffset (idx + 2, scratch_reg));
+                 IMov (find lookup_env bind, Reg scratch_reg) ] )
            binds )
     in
     let help (name, binds, body) =

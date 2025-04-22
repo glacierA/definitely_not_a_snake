@@ -16,7 +16,7 @@ and def sum(l: intlist) -> int:
 and def append(l1: intlist, l2: intlist) -> intlist:
     match l1 with
     | Empty -> l2
-    | Cons(first: int, rest: intlist) -> Cons(first, append(rest))
+    | Cons(first: int, rest: intlist) -> Cons(first, append(rest, l2))
 
 let mylist: intlist = Cons(1, Cons(2, Cons(3, Empty))) in
   let mylist_length: int = length(mylist) in
