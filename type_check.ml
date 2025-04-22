@@ -60,7 +60,10 @@ let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
 ;;
 
 (* This function requires that the expression is type sound *)
-let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
+let rec type_of
+    (type_env : (string * typ) list)
+    (var_env : (string * typ) list)
+    (expr : sourcespan expr) : typ =
   let find_parent_of_variant name env =
     let _, types = List.split env in
     let correct_type typ =
@@ -76,39 +79,39 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
   | ENil _ -> TyNil
   | EId (id, source) ->
       let typ =
-        try List.assoc id env
+        try List.assoc id var_env
         with _ ->
           print_endline "ERROR:";
-          List.iter print_endline (List.map fst env);
+          List.iter print_endline (List.map fst var_env);
           raise
             (InternalCompilerError
                (Printf.sprintf "TEMP ERROR: %s at %s" id (string_of_sourcespan source)) )
       in
       typ
-  | EIf (_, thn, _, _) -> type_of env thn
+  | EIf (_, thn, _, _) -> type_of type_env var_env thn
   | EPrim1 (Not, _, _) -> TyBool
-  | EPrim1 (PrintStack, e, _) -> type_of env e (* TODO: COME BCAK TO DO THIS *)
+  | EPrim1 (PrintStack, e, _) -> type_of type_env var_env e (* TODO: COME BCAK TO DO THIS *)
   | EPrim1 ((Add1 | Sub1), _, _) -> TyInt
   | EPrim1 ((IsBool | IsNum | IsTuple), _, _) -> TyBool
   | EPrim2 (Eq, _, _, _) -> TyBool
   | EPrim2 ((And | Or), _, _, _) -> TyBool
   | EPrim2 ((Plus | Minus | Times), _, _, _) -> TyInt
   | EPrim2 ((Less | LessEq | GreaterEq | Greater), _, _, _) -> TyBool
-  | ESeq (_, snd, _) -> type_of env snd
-  | ELet ([], body, _) -> type_of env body
+  | ESeq (_, snd, _) -> type_of type_env var_env snd
+  | ELet ([], body, _) -> type_of type_env var_env body
   | ELet (first :: rest, body, source) ->
-      let env' = get_binding_env_additions first @ env in
-      type_of env' (ELet (rest, body, source))
-  | ETuple (exprs, _) -> TyTup (List.map (type_of env) exprs)
+      let env' = get_binding_env_additions first @ var_env in
+      type_of type_env env' (ELet (rest, body, source))
+  | ETuple (exprs, _) -> TyTup (List.map (type_of type_env var_env) exprs)
   | EGetItem (tup_expr, ENumber (n, _), _) -> (
-      let tup_expr_type = type_of env tup_expr in
+      let tup_expr_type = type_of type_env var_env tup_expr in
       match tup_expr_type with
       | TyTup types -> List.nth types (Int64.to_int n)
       | _ -> raise (InternalCompilerError "") )
-  | ESetItem (_, _, value, _) -> type_of env value
+  | ESetItem (_, _, value, _) -> type_of type_env var_env value
   | ELambda (args, _, output, _) -> TyArr (List.map get_type_of_bind args, output)
   | EApp (func, _, parametric_types, _, _) -> (
-      let func_type = type_of env func in
+      let func_type = type_of type_env var_env func in
       match func_type with
       | TyArr (typ_args, out) ->
           let parametric_args =
@@ -118,22 +121,23 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
           let out = replace_with parametric_type_env out in
           out
       | _ -> raise (InternalCompilerError "Expected a function but got") )
-  | EVariant (name, _, _) -> find_parent_of_variant name env
+  | EVariant (name, _, _) -> find_parent_of_variant name type_env
   | EMatch (_, branches, _) -> (
     match branches with
     | [] -> raise (InternalCompilerError "Matches should have branches")
     | (_, binds, body) :: _ ->
-        let env' = List.flatten (List.map get_bind_env_additions binds) @ env in
-        type_of env' body )
+        let env' = List.flatten (List.map get_bind_env_additions binds) @ var_env in
+        type_of type_env env' body )
   | _ -> raise (NotYetImplemented (Printf.sprintf "bleh %s" (string_of_expr expr)))
 ;;
 
 let type_check_tuple_access
+    (type_env : (string * typ) list)
     (env : (string * typ) list)
     (tup_expr : sourcespan expr)
     (index : Int64.t)
     (typ : typ) =
-  let tuple_typ = type_of env tup_expr in
+  let tuple_typ = type_of type_env env tup_expr in
   match tuple_typ with
   | TyTup types ->
       let tuple_bounds_errs = check_bounds tup_expr (List.length types) index in
@@ -213,8 +217,8 @@ and type_check_app types_env env func_expr arg_exprs parametric_types expected_t
   if List.length arg_errs > 0 then
     arg_errs
   else
-    let type_of_func = type_of env func_expr in
-    let type_of_args = List.map (type_of env) arg_exprs in
+    let type_of_func = type_of types_env env func_expr in
+    let type_of_args = List.map (type_of types_env env) arg_exprs in
     match type_of_func with
     | TyArr (typ_args, out) ->
         let check_args typ_args out =
@@ -294,11 +298,15 @@ and type_check_expr
       let thn_errs = type_check_expr types_env env thn typ in
       let els_errs = type_check_expr types_env env els typ in
       let diverge_errs =
-        if thn_errs = [] && els_errs = [] && not (same_type (type_of env thn, type_of env els)) then
+        if
+          thn_errs = []
+          && els_errs = []
+          && not (same_type (type_of types_env env thn, type_of types_env env els))
+        then
           [ InternalCompilerError
               (Printf.sprintf "Divergent if branches %s and %s"
-                 (string_of_type (type_of env thn))
-                 (string_of_type (type_of env els)) ) ]
+                 (string_of_type (type_of types_env env thn))
+                 (string_of_type (type_of types_env env els)) ) ]
         else
           []
       in
@@ -313,8 +321,8 @@ and type_check_expr
       let errs1 = type_check_expr types_env env e1 TyAny in
       let errs2 = type_check_expr types_env env e2 TyAny in
       if errs1 @ errs2 = [] then
-        let type_1 = type_of env e1 in
-        let type_2 = type_of env e2 in
+        let type_1 = type_of types_env env e1 in
+        let type_2 = type_of types_env env e2 in
         if type_1 = type_2 then
           []
         else
@@ -361,7 +369,7 @@ and type_check_expr
   | EGetItem (tup_expr, ENumber (n, _), _), typ ->
       let tup_err = type_check_expr types_env env tup_expr TyAny in
       if List.length tup_err = 0 then
-        type_check_tuple_access env tup_expr n typ
+        type_check_tuple_access types_env env tup_expr n typ
       else
         tup_err
   | ESetItem (tup_expr, ENumber (n, _), value, _), typ ->
@@ -369,7 +377,7 @@ and type_check_expr
       let val_err = type_check_expr types_env env value typ in
       let tup_and_val_err = tup_err @ val_err in
       if List.length tup_and_val_err = 0 then
-        type_check_tuple_access env tup_expr n typ
+        type_check_tuple_access types_env env tup_expr n typ
       else
         tup_and_val_err
   | ESeq (fst, snd, _), typ ->
@@ -439,7 +447,7 @@ and type_check_expr
       let expr_errs = type_check_expr types_env env expr TyAny in
       let type_of_branch (_, args, body) =
         let env' = List.flatten (List.map get_bind_env_additions args) @ env in
-        type_of env' body
+        type_of types_env env' body
       in
       let type_check_branch branches (name, variant_typ) =
         let correct_branch (branch_name, _, _) = branch_name = name in
@@ -460,7 +468,9 @@ and type_check_expr
         | first :: second :: rest -> same_type (first, second) && all_same_typ (second :: rest)
       in
       if expr_errs = [] then
-        let type_of_expr = type_of types_env expr in
+        let _ = print_endline "HEREEEE" in
+        let type_of_expr = type_of types_env env expr in
+        let _ = print_endline "AWAYYYY" in
         match type_of_expr with
         | TyName name -> (
           match List.assoc name types_env with
