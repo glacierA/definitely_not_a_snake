@@ -206,7 +206,7 @@ void printHelp(FILE *out, SNAKEVAL val)
     /* fflush(out); */
     *(addr) = 0x8000000000000000 | (++tupleCounter);
     fprintf(out, "(");
-    for (uint64_t i = 1; i <= len; i++)
+    for (uint64_t i = 1; i < len + 1; i++)
     {
       if (i > 1)
         fprintf(out, ", ");
@@ -219,10 +219,9 @@ void printHelp(FILE *out, SNAKEVAL val)
     // *(addr) = len * 2; // length is encoded
   }
   else if ((val & VARIANT_TAG_MASK) == VARIANT_TAG)
-
   {
 
-    uint64_t *addr = (uint64_t *)(val - TUPLE_TAG);
+    uint64_t *addr = (uint64_t *)(val - VARIANT_TAG);
     if ((*addr & 0x8000000000000000) != 0)
     {
       fprintf(out, "<cyclic tuple %d>", (int)(*addr & 0x7FFFFFFFFFFFFFFF));
@@ -233,11 +232,11 @@ void printHelp(FILE *out, SNAKEVAL val)
 
     *(addr) = 0x8000000000000000 | (++variantCounter);
     fprintf(out, "(");
-    for (uint64_t i = 1; i <= len; i++)
+    for (uint64_t i = 2; i < len + 2; i++)
     {
-      if (i > 1)
+      if (i > 2)
         fprintf(out, ", ");
-      printHelp(out, addr[i + 1]);
+      printHelp(out, addr[i]);
     }
     if (len == 1)
       fprintf(out, ", ");
