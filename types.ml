@@ -72,7 +72,8 @@ let get_variant_env (typedefs : 'a typedef list) : int name_envt =
 
 let get_union_types (typedefs : 'a typedef list) : typ name_envt =
   let get_type_env (name, variants, _) =
-    List.map (fun (variant_name, _, _) -> (variant_name, TyName name)) variants
+    (name, TyUnion (name, List.map (fun (name, typ, _) -> (name, typ)) variants))
+    :: List.map (fun (variant_name, _, _) -> (variant_name, TyName name)) variants
   in
   let get_typedef_env typedef =
     match typedef with
