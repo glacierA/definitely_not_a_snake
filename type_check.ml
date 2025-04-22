@@ -19,6 +19,16 @@ let rec get_type_of_bind bind =
   | BTuple (binds, _) -> TyTup (List.map get_type_of_bind binds)
 ;;
 
+let get_bind_env_additions bind =
+  let names_types_sources = get_names_and_types bind in
+  List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
+;;
+
+let get_binding_env_additions (bind, _, _) =
+  let names_types_sources = get_names_and_types bind in
+  List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
+;;
+
 let check_bounds expr size idx =
   if Int64.compare idx Int64.zero < 0 then
     [GetTooLow (expr, size, Int64.to_int idx)]
@@ -30,6 +40,15 @@ let check_bounds expr size idx =
 
 (* This function requires that the expression is type sound *)
 let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
+  let find_parent_of_variant name env =
+    let _, types = List.split env in
+    let correct_type typ =
+      match typ with
+      | TyUnion (union_name, _) -> name = union_name
+      | _ -> false
+    in
+    List.find correct_type types
+  in
   match expr with
   | ENumber _ -> TyInt (* by T-Int *)
   | EBool _ -> TyBool (* by T-Bool *)
@@ -55,11 +74,7 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
   | ESeq (_, snd, _) -> type_of env snd
   | ELet ([], body, _) -> type_of env body
   | ELet (first :: rest, body, source) ->
-      let get_bind_env_additions (bind, _, _) =
-        let names_types_sources = get_names_and_types bind in
-        List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
-      in
-      let env' = get_bind_env_additions first @ env in
+      let env' = get_binding_env_additions first @ env in
       type_of env' (ELet (rest, body, source))
   | ETuple (exprs, _) -> TyTup (List.map (type_of env) exprs)
   | EGetItem (tup_expr, ENumber (n, _), _) -> (
@@ -74,6 +89,13 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
       match func_type with
       | TyArr (_, out) -> out
       | _ -> raise (InternalCompilerError "Expected a function but got") )
+  | EVariant (name, _, _) -> find_parent_of_variant name env
+  | EMatch (_, branches, _) -> (
+    match branches with
+    | [] -> raise (InternalCompilerError "Matches should have branches")
+    | (_, binds, body) :: _ ->
+        let env' = List.flatten (List.map get_bind_env_additions binds) @ env in
+        type_of env' body )
   | _ -> raise (NotYetImplemented "bleh")
 ;;
 
@@ -100,16 +122,6 @@ let type_check_tuple_access
 
 (*TODO: Create real error type*)
 
-let get_bind_env_additions bind =
-  let names_types_sources = get_names_and_types bind in
-  List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
-;;
-
-let get_binding_env_additions (bind, _, _) =
-  let names_types_sources = get_names_and_types bind in
-  List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
-;;
-
 let same_type (expected, actual) = same_type expected actual
 
 let mismatch_err (expected, actual) =
@@ -132,7 +144,7 @@ let remove_dups (list : 'a list) =
 
 let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
   match typ with
-  | TyBlank | TyNil | TyInt | TyBool | TyAny -> typ
+  | TyBlank | TyNil | TyInt | TyBool | TyAny | TyName _ -> typ
   | TyVar name ->
       if List.mem_assoc name env then
         List.assoc name env
@@ -144,6 +156,10 @@ let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
       TyArr (List.map (replace_with env) args, replace_with env out)
       (* Arrow types, containing argument types and return type *)
   | TyApp (base, apps) -> TyApp (replace_with env base, List.map (replace_with env) apps)
+  | TyUnion (name, variants) ->
+      let names, typs = List.split variants in
+      let typs' = List.map (replace_with env) typs in
+      TyUnion (name, List.combine names typs')
 ;;
 
 (* Type applications, like `int list`, if we add them *)
@@ -240,6 +256,25 @@ and type_check_expr
     (env : (string * typ) list)
     (expr : sourcespan expr)
     (typ : typ) : exn list =
+  let type_check_variant_to_args variant_typ content source =
+    match (variant_typ, content) with
+    | TyTup [], [] -> []
+    | _, [item] -> type_check_expr types_env env item variant_typ
+    | _, items -> type_check_expr types_env env (ETuple (items, source)) variant_typ
+  in
+  let type_check_variant_to_binds variant_typ content source =
+    let same_type =
+      match (variant_typ, content) with
+      | TyTup [], [] -> true
+      | _, [item] -> same_type (get_type_of_bind item, variant_typ)
+      | _, items -> same_type (TyTup (List.map get_type_of_bind items), variant_typ)
+    in
+    if same_type then
+      []
+    else
+      (* TODO *)
+      [InternalCompilerError "Mismatched args at"]
+  in
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
   | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
@@ -262,7 +297,13 @@ and type_check_expr
       let cond_errs = type_check_expr types_env env cond TyBool in
       let thn_errs = type_check_expr types_env env thn typ in
       let els_errs = type_check_expr types_env env els typ in
-      cond_errs @ thn_errs @ els_errs
+      let diverge_errs =
+        if thn_errs = [] && els_errs = [] && not (same_type (type_of env thn, type_of env els)) then
+          [InternalCompilerError "Divergent if branches"]
+        else
+          []
+      in
+      cond_errs @ thn_errs @ els_errs @ diverge_errs
   | EPrim1 (Not, e, _), (TyBool | TyAny) -> type_check_expr types_env env e TyBool
   | EPrim1 (PrintStack, e, _), TyVar "$tau1" ->
       type_check_expr types_env env e (TyVar "$tau1") (* TODO: COME BCAK TO DO THIS*)
@@ -384,30 +425,66 @@ and type_check_expr
       errs @ body_errs
   | EVariant (name, content, source), typ -> (
     match typ with
-    (* | TyUnion (_, variants) -> (
-        let variant_typ = List.assoc name variants in
-        match (variant_typ, content) with
-        | TyTup [], [] -> []
-        | _, [item] -> type_check_expr types_env env item variant_typ
-        | _, items -> type_check_expr types_env env (ETuple (items, source)) variant_typ ) *)
     | TyName union_name -> (
         let union = List.assoc union_name types_env in
         match union with
-        | TyUnion (_, variants) -> (
+        | TyUnion (_, variants) ->
             let variant_typ = List.assoc name variants in
-            match (variant_typ, content) with
-            | TyTup [], [] -> []
-            | _, [item] -> type_check_expr types_env env item variant_typ
-            | _, items -> type_check_expr types_env env (ETuple (items, source)) variant_typ )
+            type_check_variant_to_args variant_typ content source
         | _ -> [TypeError (typ, expr)] )
-    | TyAny -> (
+    | TyAny ->
         let type_of_name = List.assoc name types_env in
-        match (type_of_name, content) with
-        | TyTup [], [] -> []
-        | _, [item] -> type_check_expr types_env env item type_of_name
-        | _, items -> type_check_expr types_env env (ETuple (items, source)) type_of_name )
+        type_check_variant_to_args type_of_name content source
     | _ -> [TypeError (typ, expr)] )
-  | EMatch (e, branches, _), typ -> [] (* match typ with 
+  | EMatch (expr, branches, source), typ ->
+      let expr_errs = type_check_expr types_env env expr TyAny in
+      let type_of_branch (_, args, body) =
+        let env' = List.flatten (List.map get_bind_env_additions args) @ env in
+        type_of env' body
+      in
+      let type_check_branch branches (name, variant_typ) =
+        let correct_branch (branch_name, _, _) = branch_name = name in
+        let branches = List.find_all correct_branch branches in
+        match branches with
+        | [] -> [InternalCompilerError "Missing a branch for type %s"]
+        | [(_, args, body)] ->
+            let correct_args_errs = type_check_variant_to_binds variant_typ args source in
+            let env' = List.flatten (List.map get_bind_env_additions args) @ env in
+            let body_errs = type_check_expr types_env env' body typ in
+            correct_args_errs @ body_errs
+        | _ :: _ :: _ -> [InternalCompilerError "Duplicate branches for type %s"]
+      in
+      let rec all_same_typ types =
+        match types with
+        | [] -> raise (InternalCompilerError "Matches should never be empty")
+        | [_] -> true
+        | first :: second :: rest -> same_type (first, second) && all_same_typ (second :: rest)
+      in
+      if expr_errs = [] then
+        let type_of_expr = type_of types_env expr in
+        match type_of_expr with
+        | TyName name -> (
+          match List.assoc name types_env with
+          | TyUnion (_, variants) ->
+              let num_variants = List.length variants in
+              let num_branches = List.length branches in
+              if num_variants = num_branches then
+                let branch_errs = List.flatten (List.map (type_check_branch branches) variants) in
+                if branch_errs = [] then
+                  let branch_types = List.map type_of_branch branches in
+                  if not (all_same_typ branch_types) then
+                    [InternalCompilerError "Diverging branches in a match"]
+                  else
+                    []
+                else
+                  []
+              else
+                [InternalCompilerError "Same number of variants and matches"]
+          | _ -> [InternalCompilerError "Wrong type"] )
+        | _ -> [InternalCompilerError "Wrong type of argument"]
+      else
+        expr_errs
+      (* match typ with 
     | TyName union_name *)
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
