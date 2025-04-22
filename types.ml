@@ -8,6 +8,8 @@ type typ =
   | TyTup of typ list (* All the types of elements in a tuple *)
   | TyArr of typ list * typ (* Arrow types, containing argument types and return type *)
   | TyApp of typ * typ list (* Type applications, like `int list`, if we add them *)
+  | TyUnion of string * (string * typ list) list
+  | TyUnionGroup of (string * (string * typ list) list) list
 
 let rec get_parametric_args (typ : typ) : string list =
   match typ with
@@ -20,6 +22,8 @@ let rec get_parametric_args (typ : typ) : string list =
   | TyTup types -> List.flatten (List.map get_parametric_args types)
   | TyArr (args, out) -> List.flatten (List.map get_parametric_args (args @ [out]))
   | TyApp _ -> failwith "NOT YET IMPLEMENTED"
+  | TyUnion _ -> failwith "NOT YET IMPLEMENTED"
+  | TyUnionGroup _ -> failwith "NOT YET IMPLEMENTED"
 ;;
 
 let rec same_type (typ1 : typ) (typ2 : typ) : bool =
@@ -42,5 +46,7 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
       else
         false
   | TyApp _, TyApp _ -> failwith "NOT YET IMPLEMENTED"
+  | TyUnion _, TyUnion _ -> failwith "NOT YET IMPLEMENTED"
+  | TyUnionGroup _, TyUnionGroup _ -> failwith "NOT YET IMPLEMENTED"
   | _, _ -> false
 ;;

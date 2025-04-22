@@ -84,6 +84,8 @@ and 'a expr =
   | EApp of 'a expr * 'a expr list * typ list * call_type * 'a
   | ELambda of 'a bind list * 'a expr * typ * 'a
   | ELetRec of 'a binding list * 'a expr * 'a
+  | EVariant of string * 'a expr list * 'a
+  | EMatch of 'a expr * (string * 'a bind list * 'a expr) list * 'a
 
 type 'a decl = DFun of string * 'a bind list * 'a expr * typ * 'a
 
@@ -108,6 +110,8 @@ and 'a cexpr =
   | CGetItem of 'a immexpr * 'a immexpr * 'a
   | CSetItem of 'a immexpr * 'a immexpr * 'a immexpr * 'a
   | CLambda of string list * 'a aexpr * 'a
+  | CVariant of string * 'a immexpr list * 'a
+  | CMatch of 'a immexpr * (string * string list * 'a aexpr) list * 'a
 
 and 'a aexpr =
   (* anf expressions *)
@@ -156,6 +160,8 @@ let get_tag_E e =
   | ESetItem (_, _, _, t) -> t
   | ESeq (_, _, t) -> t
   | ELambda (_, _, _, t) -> t
+  | EVariant (_, _, t) -> t
+  | EMatch (_, _, t) -> t
 ;;
 
 let get_tag_D d =
@@ -216,6 +222,15 @@ let rec map_tag_E (f : 'a -> 'b) (e : 'a expr) =
   | ELambda (binds, body, typ, a) ->
       let tag_lam = f a in
       ELambda (List.map (map_tag_B f) binds, map_tag_E f body, typ, tag_lam)
+  | EVariant (name, args, a) ->
+      let tag_variant = f a in
+      EVariant (name, List.map (map_tag_E f) args, tag_variant)
+  | EMatch (body, clauses, a) ->
+      let tag_match = f a in
+      let map_tag_clauses (name, binds, expr) =
+        (name, List.map (map_tag_B f) binds, map_tag_E f expr)
+      in
+      EMatch (map_tag_E f body, List.map map_tag_clauses clauses, tag_match)
 
 and map_tag_B (f : 'a -> 'b) b =
   match b with
@@ -294,6 +309,8 @@ and untagE e =
   | ELetRec (binds, body, _) ->
       ELetRec (List.map (fun (b, e, _) -> (untagB b, untagE e, ())) binds, untagE body, ())
   | ELambda (binds, body, typ, _) -> ELambda (List.map untagB binds, untagE body, typ, ())
+  | EVariant (name, args, _) -> EVariant (name, args, ())
+  | EMatch (expr, clauses, t) -> EMatch (expr, clauses, ())
 
 and untagB b =
   match b with
@@ -354,6 +371,13 @@ let atag (p : 'a aprogram) : tag aprogram =
     | CLambda (args, body, _) ->
         let lam_tag = tag () in
         CLambda (args, helpA body, lam_tag)
+    | CVariant (name, args, _) ->
+        let variant_tag = tag () in
+        CVariant (name, List.map helpI args, variant_tag)
+    | CMatch (name, clauses, _) ->
+        let match_tag = tag () in
+        let tag_clause (name, args, body) = (name, args, helpA body) in
+        CMatch (name, List.map tag_clause clauses, match_tag)
   and helpI (i : 'a immexpr) : tag immexpr =
     match i with
     | ImmNil _ -> ImmNil (tag ())
@@ -386,6 +410,8 @@ and get_metadata_C (c : 'a cexpr) =
   | CGetItem (_, _, t) -> t
   | CSetItem (_, _, _, t) -> t
   | CLambda (_, _, t) -> t
+  | CVariant (_, _, t) -> t
+  | CMatch (_, _, t) -> t
 
 and get_metadata_I (i : 'a immexpr) =
   match i with
