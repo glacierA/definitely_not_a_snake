@@ -291,7 +291,7 @@ and type_check_expr
       if same_type (typ, type_of_id) then
         []
       else
-        [failwith "THIS SHOULD BE A TYPE ERROR"]
+        [TypeMismatchError (typ, expr, type_of_id)]
       (*TODO: CREATE A TYPE ERROR*)
   | EIf (cond, thn, els, _), typ ->
       let cond_errs = type_check_expr types_env env cond TyBool in
