@@ -89,6 +89,7 @@ let rec string_of_type (typ : typ) : string =
   | TyBool -> "Bool"
   | TyAny -> "Any"
   | TyVar name -> name
+  | TyName name -> name
   | TyTup types -> "(" ^ join_types types ^ ")"
   | TyArr (args, output) ->
       let args =
@@ -100,6 +101,7 @@ let rec string_of_type (typ : typ) : string =
       let out = string_of_type output in
       "(" ^ args ^ " -> " ^ out ^ ")"
   | TyApp (temp, list) -> failwith "Did not implement printing on parametric types"
+  | TyUnion (name, _) -> name
 
 and join_types types = ExtString.String.join ", " (List.map string_of_type types)
 
@@ -175,6 +177,18 @@ and string_of_expr_with (depth : int) (print_a : 'a -> string) (e : 'a expr) : s
         let binds_strs = List.map string_of_bind binds in
         let binds_str = List.fold_left ( ^ ) "" (intersperse binds_strs ", ") in
         sprintf "(lam(%s) %s)%s" binds_str (string_of_expr body) (print_a a)
+    | EVariant (name, args, a) ->
+        let args_strings = List.map string_of_expr args in
+        let args_string = List.fold_left ( ^ ) "" (intersperse args_strings ", ") in
+        sprintf "%s(%s)%s" name args_string (print_a a)
+    | EMatch (expr, clauses, a) ->
+        let clause_to_string (name, binds, expr) =
+          let binds_strs = List.map string_of_bind binds in
+          let binds_str = List.fold_left ( ^ ) "" (intersperse binds_strs ", ") in
+          sprintf "\n| %s(%s) -> %s" name binds_str (string_of_expr expr)
+        in
+        let clause_string = List.fold_left ( ^ ) "" (List.map clause_to_string clauses) in
+        sprintf "(match (%s) with:%s)%s" (string_of_expr expr) clause_string (print_a a)
 ;;
 
 let string_of_expr (e : 'a expr) : string = string_of_expr_with 1000 (fun _ -> "") e
@@ -264,6 +278,17 @@ and string_of_cexpr_with (depth : int) (print_a : 'a -> string) (c : 'a cexpr) :
     | CLambda (args, body, a) ->
         sprintf "(lam(%s) %s)%s" (ExtString.String.join ", " args) (string_of_aexpr body)
           (print_a a)
+    | CVariant (name, args, a) ->
+        let args_strings = List.map string_of_immexpr args in
+        let args_string = List.fold_left ( ^ ) "" (intersperse args_strings ", ") in
+        sprintf "%s(%s)%s" name args_string (print_a a)
+    | CMatch (immexpr, clauses, a) ->
+        let clause_to_string (name, binds, aexpr) =
+          let binds_str = List.fold_left ( ^ ) "" (intersperse binds ", ") in
+          sprintf "\n| %s(%s) -> %s" name binds_str (string_of_aexpr aexpr)
+        in
+        let clause_string = List.fold_left ( ^ ) "" (List.map clause_to_string clauses) in
+        sprintf "(match (%s) with:%s)%s" (string_of_immexpr immexpr) clause_string (print_a a)
     | CImmExpr i -> string_of_immexpr i
 
 and string_of_immexpr_with (print_a : 'a -> string) (i : 'a immexpr) : string =
@@ -478,6 +503,26 @@ let rec format_expr (fmt : Format.formatter) (print_a : 'a -> string) (e : 'a ex
       pp_print_space fmt ();
       help body;
       close_paren fmt
+  | EVariant (name, args, a) ->
+      open_label fmt name (print_a a);
+      open_paren fmt;
+      print_list fmt (fun fmt -> format_expr fmt print_a) args print_comma_sep;
+      close_paren fmt
+  | EMatch (expr, clauses, a) ->
+      open_label fmt "match" (print_a a);
+      open_paren fmt;
+      help expr;
+      close_paren fmt;
+      pp_print_string fmt "with";
+      List.iter
+        (fun (name, binds, expr) ->
+          open_label fmt name (print_a a);
+          open_paren fmt;
+          print_list fmt (fun fmt -> format_bind fmt print_a) binds print_comma_sep;
+          close_paren fmt;
+          pp_print_string fmt " -> ";
+          help expr )
+        clauses
 ;;
 
 let format_decl (fmt : Format.formatter) (print_a : 'a -> string) (d : 'a decl) : unit =
