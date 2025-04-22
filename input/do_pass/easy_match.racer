@@ -5,5 +5,5 @@ let rec reverse_bin_tree: [int_bin_tree] -> int_bin_tree =
     (lambda (bin: int_bin_tree) -> int_bin_tree: 
         match bin with 
             | Leaf -> Leaf
-            | Node (val, left, right) -> Node(val, reverse_bin_tree(left), reverse_bin_tree(right))) in
+            | Node (val: int, left: int_bin_tree, right: int_bin_tree) -> Node(val, reverse_bin_tree(left), reverse_bin_tree(right))) in
 reverse_bin_tree(x)

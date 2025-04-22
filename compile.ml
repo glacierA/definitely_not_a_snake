@@ -49,7 +49,11 @@ let rec deepest_stack e (env : arg name_envt tag_envt) (current_env : tag) =
     | CVariant (_, contents, _) -> List.fold_left max 0 (List.map helpI contents)
     | CMatch (e, branches, _) ->
         List.fold_left max 0
-          (helpI e :: List.map (fun (_, _, branch_body) -> helpA branch_body) branches)
+          ( helpI e
+          :: List.map
+               (fun (_, binds, branch_body) ->
+                 List.fold_left max 0 (helpA branch_body :: List.map name_to_offset binds) )
+               branches )
   and helpI i =
     match i with
     | ImmNil _ -> 0
@@ -60,7 +64,7 @@ let rec deepest_stack e (env : arg name_envt tag_envt) (current_env : tag) =
     if List.mem name built_in_helpers then
       0
     else
-      let env = List.assoc current_env env in
+      let env = try List.assoc current_env env with _ -> failwith "NEWERR" in
       match
         try find env name
         with _ ->
@@ -684,7 +688,8 @@ let move_free_vars (free_vars : string list) (env : arg name_envt) : instruction
     let free_var_moves =
       List.mapi
         (fun idx var ->
-          [IMov (Reg scratch_reg, RegOffset (idx, RAX)); IMov (List.assoc var env, Reg scratch_reg)] )
+          [ IMov (Reg scratch_reg, RegOffset (idx, RAX));
+            IMov ((try List.assoc var env with _ -> failwith "HELL"), Reg scratch_reg) ] )
         free_vars
     in
     [ IMov (Reg RAX, fun_tuple_location);
@@ -733,7 +738,7 @@ let rec compile_fun_body
     (env : arg name_envt tag_envt)
     (current_env : tag)
     (type_env : tag name_envt) =
-  let lookup_env = List.assoc current_env env in
+  let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
   let stack_setup = stack_setup_pushes body env current_env in
   let free_var_moves = move_free_vars free_vars lookup_env in
   let compiled_body = compile_aexpr body env current_env type_env in
@@ -750,7 +755,7 @@ and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) curr
     instruction list =
   match body with
   | CLambda (args, func_body, tag) ->
-      let lookup_env = List.assoc current_env env in
+      let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
       let free_vars = free_vars (ACExpr body) in
       let free_var_args = List.map (fun var -> List.assoc var lookup_env) free_vars in
       let lambda_label = sprintf "lambda_%d" tag in
@@ -831,7 +836,7 @@ and compile_fun_group
   let compile_function (name, lambda) = compile_named_fun name lambda env type_env in
   let join (prelude, body) = prelude @ body in
   let compiled_functions = List.concat (List.map join (List.map compile_function functions)) in
-  let lookup_env = List.assoc current_env env in
+  let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
   let setup_func_local func =
     let name, _ = func in
     let local_location = List.assoc name lookup_env in
@@ -852,11 +857,19 @@ and compile_fun_group
           List.concat
             (List.mapi
                (fun idx name ->
-                 [ IMov (Reg scratch_reg, List.assoc name lookup_env);
+                 [ IMov
+                     ( Reg scratch_reg,
+                       try List.assoc name lookup_env
+                       with _ ->
+                         print_endline "ENV:";
+                         print_env_names lookup_env;
+                         print_endline "NAME";
+                         print_endline name;
+                         failwith "mole" );
                    IMov (RegOffset (3 + idx, RAX), Reg scratch_reg) ] )
                free_vars )
         in
-        [ IMov (Reg RAX, List.assoc name lookup_env);
+        [ IMov (Reg RAX, try List.assoc name lookup_env with _ -> failwith "double");
           ISub (Reg RAX, Sized (QWORD_PTR, Const 5L));
           IMov (Reg scratch_reg, Sized (QWORD_PTR, Const (Int64.of_int (2 * arity))));
           IMov (RegOffset (0, RAX), Reg scratch_reg);
@@ -884,7 +897,7 @@ and compile_aexpr
   | ALet (name, bind, body, _) ->
       let prelude = compile_cexpr bind env current_env type_env in
       let body = compile_aexpr body env current_env type_env in
-      let lookup_env = List.assoc current_env env in
+      let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
       prelude @ [IMov ((try find lookup_env name with _ -> failwith "ERR 1"), Reg RAX)] @ body
   | ACExpr cexpr -> compile_cexpr cexpr env current_env type_env
   | ASeq (fst, snd, _) ->
@@ -1151,7 +1164,7 @@ and compile_match
     current_env
     (type_env : tag name_envt) : instruction list =
   let variant_tuple_location = compile_imm e env current_env in
-  let lookup_env = List.assoc current_env env in
+  let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
   let e_tag = get_metadata_I e in
   let done_label = sprintf "done_%d" e_tag in
   let variant_label name = sprintf "%s_%d" name e_tag in
