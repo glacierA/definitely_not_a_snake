@@ -151,20 +151,23 @@ let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (types, defns, body, _) -> (
-      let env, errs = type_check_groups built_in_types defns in
-      let type_check_errs = type_check_expr env body TyAny in
+      let union_types = get_union_types types in
+      let variant_types = get_variant_type types in
+      let all_types = union_types @ variant_types in
+      let env, errs = type_check_groups all_types built_in_types defns in
+      let type_check_errs = type_check_expr all_types env body TyAny in
       let all_errs = errs @ type_check_errs in
       match all_errs with
       | [] -> Ok prog
       | errs -> Error errs )
 
-and type_check_decl (env : (string * typ) list) (decl : sourcespan decl) : exn list =
+and type_check_decl types_env (env : (string * typ) list) (decl : sourcespan decl) : exn list =
   let (DFun (_, binds, body, typ, _)) = decl in
   let bindings = List.concat (List.map get_bind_env_additions binds) in
   let env' = bindings @ env in
-  type_check_expr env' body typ
+  type_check_expr types_env env' body typ
 
-and type_check_group (env : (string * typ) list) (decls : sourcespan decl list) :
+and type_check_group types_env (env : (string * typ) list) (decls : sourcespan decl list) :
     (string * typ) list * exn list =
   let get_name_typ decl =
     let (DFun (name, binds, _, typ, _)) = decl in
@@ -173,25 +176,27 @@ and type_check_group (env : (string * typ) list) (decls : sourcespan decl list) 
   in
   let func_types = List.map get_name_typ decls in
   let env' = func_types @ env in
-  let err_lists = List.map (type_check_decl env') decls in
+  let err_lists = List.map (type_check_decl types_env env') decls in
   let errs = List.flatten err_lists in
   (func_types, errs)
 
-and type_check_groups (built_ins : (string * typ) list) (decls_list : sourcespan decl list list) :
-    (string * typ) list * exn list =
+and type_check_groups
+    types_env
+    (built_ins : (string * typ) list)
+    (decls_list : sourcespan decl list list) : (string * typ) list * exn list =
   let stuff =
     List.fold_left
       (fun (env, errs) decls ->
-        let env2, errs2 = type_check_group env decls in
+        let env2, errs2 = type_check_group types_env env decls in
         (env2 @ env, errs2 @ errs) )
       (built_ins, []) decls_list
   in
   let types, errs = stuff in
   (built_ins @ types, errs)
 
-and type_check_app env func_expr arg_exprs parametric_types expected_type =
+and type_check_app types_env env func_expr arg_exprs parametric_types expected_type =
   (* hack to use type_of *)
-  let arg_errs_list = List.map (fun expr -> type_check_expr env expr TyAny) arg_exprs in
+  let arg_errs_list = List.map (fun expr -> type_check_expr types_env env expr TyAny) arg_exprs in
   let arg_errs = List.concat arg_errs_list in
   if List.length arg_errs > 0 then
     arg_errs
@@ -230,7 +235,11 @@ and type_check_app env func_expr arg_exprs parametric_types expected_type =
           [InternalCompilerError "Incorrect Number of Parametric Function Arguments Passed in"]
     | _ -> [TypeError (TyArr (type_of_args, expected_type), func_expr)]
 
-and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : typ) : exn list =
+and type_check_expr
+    (types_env : (string * typ) list)
+    (env : (string * typ) list)
+    (expr : sourcespan expr)
+    (typ : typ) : exn list =
   match (expr, typ) with
   | _, TyBlank -> failwith "Program is not fully annotated, and cannot be typechecked"
   | ENumber _, (TyInt | TyAny) -> [] (* by T-Int *)
@@ -250,18 +259,19 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         [failwith "THIS SHOULD BE A TYPE ERROR"]
       (*TODO: CREATE A TYPE ERROR*)
   | EIf (cond, thn, els, _), typ ->
-      let cond_errs = type_check_expr env cond TyBool in
-      let thn_errs = type_check_expr env thn typ in
-      let els_errs = type_check_expr env els typ in
+      let cond_errs = type_check_expr types_env env cond TyBool in
+      let thn_errs = type_check_expr types_env env thn typ in
+      let els_errs = type_check_expr types_env env els typ in
       cond_errs @ thn_errs @ els_errs
-  | EPrim1 (Not, e, _), (TyBool | TyAny) -> type_check_expr env e TyBool
+  | EPrim1 (Not, e, _), (TyBool | TyAny) -> type_check_expr types_env env e TyBool
   | EPrim1 (PrintStack, e, _), TyVar "$tau1" ->
-      type_check_expr env e (TyVar "$tau1") (* TODO: COME BCAK TO DO THIS*)
-  | EPrim1 ((Add1 | Sub1), e, _), (TyInt | TyAny) -> type_check_expr env e TyInt
-  | EPrim1 ((IsBool | IsNum | IsTuple), e, _), (TyBool | TyAny) -> type_check_expr env e TyAny
+      type_check_expr types_env env e (TyVar "$tau1") (* TODO: COME BCAK TO DO THIS*)
+  | EPrim1 ((Add1 | Sub1), e, _), (TyInt | TyAny) -> type_check_expr types_env env e TyInt
+  | EPrim1 ((IsBool | IsNum | IsTuple), e, _), (TyBool | TyAny) ->
+      type_check_expr types_env env e TyAny
   | EPrim2 (Eq, e1, e2, _), (TyBool | TyAny) ->
-      let errs1 = type_check_expr env e1 TyAny in
-      let errs2 = type_check_expr env e2 TyAny in
+      let errs1 = type_check_expr types_env env e1 TyAny in
+      let errs2 = type_check_expr types_env env e2 TyAny in
       if errs1 @ errs2 = [] then
         let type_1 = type_of env e1 in
         let type_2 = type_of env e2 in
@@ -272,26 +282,26 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       else
         []
   | EPrim2 ((And | Or), e1, e2, _), (TyBool | TyAny) ->
-      type_check_expr env e1 TyBool @ type_check_expr env e2 TyBool
+      type_check_expr types_env env e1 TyBool @ type_check_expr types_env env e2 TyBool
   | EPrim2 ((Plus | Minus | Times), e1, e2, _), (TyInt | TyAny) ->
-      type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
+      type_check_expr types_env env e1 TyInt @ type_check_expr types_env env e2 TyInt
   | EPrim2 ((Less | LessEq | GreaterEq | Greater), e1, e2, _), (TyBool | TyAny) ->
-      type_check_expr env e1 TyInt @ type_check_expr env e2 TyInt
-  | ELet ([], body, _), typ -> type_check_expr env body typ
+      type_check_expr types_env env e1 TyInt @ type_check_expr types_env env e2 TyInt
+  | ELet ([], body, _), typ -> type_check_expr types_env env body typ
   | ELet (first :: rest, body, source), typ ->
       let get_binding_errors (bind, expr, _) =
         let type_of_bind = get_type_of_bind bind in
         match (expr, type_of_bind) with
         | ELambda (args, _, typ, _), TyBlank ->
             let arg_types = List.map get_type_of_bind args in
-            type_check_expr env expr (TyArr (arg_types, typ))
-        | _ -> type_check_expr env expr type_of_bind
+            type_check_expr types_env env expr (TyArr (arg_types, typ))
+        | _ -> type_check_expr types_env env expr type_of_bind
       in
       let bindings_errs = get_binding_errors first in
       let env' = get_binding_env_additions first @ env in
-      bindings_errs @ type_check_expr env' (ELet (rest, body, source)) typ
+      bindings_errs @ type_check_expr types_env env' (ELet (rest, body, source)) typ
   | ETuple (exprs, _), TyAny ->
-      let expr_errs = List.map (fun expr -> type_check_expr env expr TyAny) exprs in
+      let expr_errs = List.map (fun expr -> type_check_expr types_env env expr TyAny) exprs in
       List.concat expr_errs
   | ETuple (exprs, source), TyTup types ->
       let num_exprs = List.length exprs in
@@ -300,7 +310,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         if num_exprs = num_types then
           let expr_types = List.combine exprs types in
           let expr_type_errs =
-            List.map (fun (expr, typ) -> type_check_expr env expr typ) expr_types
+            List.map (fun (expr, typ) -> type_check_expr types_env env expr typ) expr_types
           in
           List.concat expr_type_errs
         else
@@ -309,14 +319,14 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       in
       errors
   | EGetItem (tup_expr, ENumber (n, _), _), typ ->
-      let tup_err = type_check_expr env tup_expr TyAny in
+      let tup_err = type_check_expr types_env env tup_expr TyAny in
       if List.length tup_err = 0 then
         type_check_tuple_access env tup_expr n typ
       else
         tup_err
   | ESetItem (tup_expr, ENumber (n, _), value, _), typ ->
-      let tup_err = type_check_expr env tup_expr TyAny in
-      let val_err = type_check_expr env value typ in
+      let tup_err = type_check_expr types_env env tup_expr TyAny in
+      let val_err = type_check_expr types_env env value typ in
       let tup_and_val_err = tup_err @ val_err in
       if List.length tup_and_val_err = 0 then
         type_check_tuple_access env tup_expr n typ
@@ -324,12 +334,12 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
         tup_and_val_err
   | ESeq (fst, snd, _), typ ->
       (* TODO: CHECK IF WE NEED TO GET BINDINGS FROM FIRST INTO SECOND *)
-      let fst_type_check = type_check_expr env fst TyAny in
-      let snd_type_check = type_check_expr env snd typ in
+      let fst_type_check = type_check_expr types_env env fst TyAny in
+      let snd_type_check = type_check_expr types_env env snd typ in
       fst_type_check @ snd_type_check
   | ELambda (args, body, func_typ, _), typ ->
       let env' = List.concat (List.map get_bind_env_additions args) @ env in
-      let body_errs = type_check_expr env' body func_typ in
+      let body_errs = type_check_expr types_env env' body func_typ in
       let lambda_errs =
         match typ with
         | TyArr (typ_args, output_type) ->
@@ -349,11 +359,11 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       in
       lambda_errs @ body_errs
   | EApp (func_expr, arg_exprs, typs, Native, _), typ ->
-      type_check_app env func_expr arg_exprs typs typ
+      type_check_app types_env env func_expr arg_exprs typs typ
   | EApp (func_expr, arg_exprs, typs, (Unknown | Snake), _), typ ->
-      let func_err = type_check_expr env func_expr TyAny in
+      let func_err = type_check_expr types_env env func_expr TyAny in
       if List.length func_err = 0 then
-        type_check_app env func_expr arg_exprs typs typ
+        type_check_app types_env env func_expr arg_exprs typs typ
       else
         func_err
   | ELetRec (bindings, body, _), typ ->
@@ -364,14 +374,40 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
       in
       let type_check_binding env (bind, body, _) =
         match bind with
-        | BName (_, typ, _) -> type_check_expr env body typ
+        | BName (_, typ, _) -> type_check_expr types_env env body typ
         | _ -> raise (InternalCompilerError "LetRec should only have names")
       in
       let env' = List.map get_name_typ bindings @ env in
       let err_lists = List.map (type_check_binding env') bindings in
       let errs = List.flatten err_lists in
-      let body_errs = type_check_expr env' body typ in
+      let body_errs = type_check_expr types_env env' body typ in
       errs @ body_errs
+  | EVariant (name, content, source), typ -> (
+    match typ with
+    (* | TyUnion (_, variants) -> (
+        let variant_typ = List.assoc name variants in
+        match (variant_typ, content) with
+        | TyTup [], [] -> []
+        | _, [item] -> type_check_expr types_env env item variant_typ
+        | _, items -> type_check_expr types_env env (ETuple (items, source)) variant_typ ) *)
+    | TyName union_name -> (
+        let union = List.assoc union_name types_env in
+        match union with
+        | TyUnion (_, variants) -> (
+            let variant_typ = List.assoc name variants in
+            match (variant_typ, content) with
+            | TyTup [], [] -> []
+            | _, [item] -> type_check_expr types_env env item variant_typ
+            | _, items -> type_check_expr types_env env (ETuple (items, source)) variant_typ )
+        | _ -> [TypeError (typ, expr)] )
+    | TyAny -> (
+        let type_of_name = List.assoc name types_env in
+        match (type_of_name, content) with
+        | TyTup [], [] -> []
+        | _, [item] -> type_check_expr types_env env item type_of_name
+        | _, items -> type_check_expr types_env env (ETuple (items, source)) type_of_name )
+    | _ -> [TypeError (typ, expr)] )
+  | EMatch (e, branches, _), typ -> type_check_expr env e
   | _, _ ->
       (* if none of the rules above worked, then we don't typecheck *)
       [TypeError (typ, expr)]

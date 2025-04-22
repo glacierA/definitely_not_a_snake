@@ -114,7 +114,9 @@ let gc =
 
 let input = [t "input1" "let x = input() in x + 2" "123" Naive "125"]
 
+let parse = [t "parsemytype" "type thing = Empty " "" Naive ""]
+
 (* pair_tests @ *)
-let suite = "unit_tests" >::: oom @ gc @ input
+let suite = "unit_tests" >::: oom @ gc @ input @ parse
 
 let () = run_test_tt_main ("all_tests" >::: [input_file_test_suite ()])

@@ -1,6 +1,8 @@
 open Assembly
 open Types
 
+let keywords = ["let"; "type"; "def"]
+
 let built_in_helpers = ["?print"; "?input"; "?print_stack"; "?equal"; "?try_gc"; "?set_stack_bottom"]
 
 let built_in_functions = ["print"; "equal"]
