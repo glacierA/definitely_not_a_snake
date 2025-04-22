@@ -2,7 +2,7 @@ type mut_intlist = Empty | Cons of int * mut_intlist ref
 
 let base: mut_intlist ref = (Empty,) in
 let x: mut_intlist = (1, base) in 
-x[1] := x ;
+base[0] := x ;
 match x with
 | Cons (a: int, b: mut_intlist ref) -> x == b[0]
 | Empty -> false
