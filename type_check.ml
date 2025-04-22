@@ -150,7 +150,7 @@ let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
 
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
-  | Program (defns, body, _) -> (
+  | Program (types, defns, body, _) -> (
       let env, errs = type_check_groups built_in_types defns in
       let type_check_errs = type_check_expr env body TyAny in
       let all_errs = errs @ type_check_errs in

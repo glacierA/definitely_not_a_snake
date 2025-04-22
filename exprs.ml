@@ -120,7 +120,7 @@ and 'a aexpr =
   | ALetRec of (string * 'a cexpr) list * 'a aexpr * 'a
   | ACExpr of 'a cexpr
 
-and 'a aprogram = AProgram of 'a aexpr * 'a
+and 'a aprogram = AProgram of 'a typedef list * 'a aexpr * 'a
 
 let prim2_to_cprim2 op =
   match op with
@@ -401,9 +401,20 @@ let atag (p : 'a aprogram) : tag aprogram =
     | ImmId (x, _) -> ImmId (x, tag ())
     | ImmNum (n, _) -> ImmNum (n, tag ())
     | ImmBool (b, _) -> ImmBool (b, tag ())
+  and helpT (typedefs : 'a typedef list) : tag typedef list =
+    let tag_variant (name, variant, _) = (name, variant, tag ()) in
+    let tag_type (name, variants, _) =
+      let type_tag = tag () in
+      (name, List.map tag_variant variants, type_tag)
+    in
+    let tag_group group =
+      match group with
+      | UnionGroup types -> UnionGroup (List.map tag_type types)
+    in
+    List.map tag_group typedefs
   and helpP p =
     match p with
-    | AProgram (body, _) -> AProgram (helpA body, 0)
+    | AProgram (typedefs, body, _) -> AProgram (helpT typedefs, helpA body, 0)
   in
   helpP p
 ;;

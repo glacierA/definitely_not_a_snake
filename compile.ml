@@ -167,8 +167,9 @@ let free_vars_cache (prog : tag aprogram) : (tag * StringSet.t) aprogram =
     | ImmNum (n, tag) -> ImmNum (n, (tag, free_vars))
     | ImmNil tag -> ImmNil (tag, free_vars)
   in
-  let (AProgram (body, t)) = prog in
-  AProgram (cacheA body, (t, StringSet.empty))
+  let (AProgram (types, body, t)) = prog in
+  let empty_types = List.map (map_tag_T (fun tag -> (tag, StringSet.empty))) types in
+  AProgram (empty_types, cacheA body, (t, StringSet.empty))
 ;;
 
 (* The return type is a pair of the aexpr, augmented with (tag, free_vars, live vars), and the Live_out of the following expression. *)
@@ -326,9 +327,12 @@ let rec live_in_exp (e : (tag * StringSet.t) aexpr) :
 ;;
 
 let live_in_prog p =
-  let (AProgram (body, (tag, _))) = p in
+  let (AProgram (types, body, (tag, _))) = p in
   let bleh = fst (live_in_exp body) in
-  AProgram (bleh, (tag, StringSet.empty, StringSet.empty))
+  let types =
+    List.map (map_tag_T (fun (tag, _) -> (tag, StringSet.empty, StringSet.empty))) types
+  in
+  AProgram (types, bleh, (tag, StringSet.empty, StringSet.empty))
 ;;
 
 (* IMPLEMENT THE BELOW *)
@@ -524,7 +528,7 @@ let register_allocation (prog : tag aprogram) : tag aprogram * arg name_envt tag
   in
   let free_vars = free_vars_cache prog in
   let live_vars = live_in_prog free_vars in
-  let (AProgram (body, (tag, _, _))) = live_vars in
+  let (AProgram (_, body, (tag, _, _))) = live_vars in
   let interference_graph = interfere body StringSet.empty in
   let color_graph = color_graph interference_graph [] in
   let ocsh_env = [(tag, color_graph)] in
@@ -595,7 +599,7 @@ let naive_stack_allocation (prog : tag aprogram) : tag aprogram * arg name_envt 
         let body_allocations = stack_allocation_aexpr body next current_env in
         bindings_allocations @ body_allocations
   in
-  let (AProgram (body, tag)) = prog in
+  let (AProgram (_, body, tag)) = prog in
   let next = ref 0 in
   let unorganized_envs = stack_allocation_aexpr body next tag in
   let unorganized_envs = unorganized_envs @ [(tag, [])] in
@@ -1154,7 +1158,8 @@ let compile_error_section ((name, code) : string * int64) : instruction list =
 
 let compile_prog ((anfed : tag aprogram), (env : arg name_envt tag_envt)) : string =
   match anfed with
-  | AProgram (body, tag) ->
+  | AProgram (types, body, tag) ->
+      (* ADD TYPES HERE *)
       let built_in_names = "?error" :: built_in_helpers in
       let built_in_strings = List.map (fun s -> "extern " ^ s) built_in_names in
       let header_functions = List.fold_left (fun s i -> sprintf "%s\n%s" s i) "" built_in_strings in
@@ -1183,7 +1188,7 @@ let compile_prog ((anfed : tag aprogram), (env : arg name_envt tag_envt)) : stri
 ;;
 
 let add_built_ins (prog : sourcespan program) : sourcespan program =
-  let (Program (decls, body, source)) = prog in
+  let (Program (types, decls, body, source)) = prog in
   let equal_decl =
     DFun
       ( "equal",
@@ -1221,7 +1226,7 @@ let add_built_ins (prog : sourcespan program) : sourcespan program =
   in
     Program ([[equal_decl; print_decl; input_decl]] @ decls, body, source)
  *)
-  Program ([[equal_decl; print_decl]] @ decls, body, source)
+  Program (types, [[equal_decl; print_decl]] @ decls, body, source)
 ;;
 
 let pick_alloc_strategy (strat : alloc_strategy) =

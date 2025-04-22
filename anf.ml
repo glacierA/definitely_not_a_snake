@@ -179,7 +179,7 @@ and helpA e : unit aexpr =
 let anf (p : tag program) : unit aprogram =
   let helpP (p : tag program) : unit aprogram =
     match p with
-    | Program ([], body, _) -> AProgram (helpA body, ())
+    | Program (types, [], body, _) -> AProgram (List.map untagT types, helpA body, ())
     | _ -> raise (InternalCompilerError "Top-level declarations should have been desugared away")
   in
   helpP p

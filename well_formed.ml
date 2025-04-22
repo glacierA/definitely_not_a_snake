@@ -168,7 +168,7 @@ and wf_decls decls =
 ;;
 
 let is_well_formed (p : sourcespan program) : sourcespan program fallible =
-  let (Program (decls, body, _)) = p in
+  let (Program (types, decls, body, _)) = p in
   let fun_errs = List.concat (List.map wf_decls decls) in
   let fun_names = List.map fun_name_and_meta (List.concat decls) in
   let body_errs = wf_expr fun_names body in

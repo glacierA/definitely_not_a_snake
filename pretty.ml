@@ -301,7 +301,8 @@ and string_of_immexpr_with (print_a : 'a -> string) (i : 'a immexpr) : string =
 
 and string_of_aprogram_with (depth : int) (print_a : 'a -> string) (p : 'a aprogram) : string =
   match p with
-  | AProgram (body, a) -> string_of_aexpr_with depth print_a body ^ "\n" ^ print_a a
+  (* TODO: PRINT TYPEDEFS *)
+  | AProgram (_, body, a) -> string_of_aexpr_with depth print_a body ^ "\n" ^ print_a a
 ;;
 
 let string_of_aexpr ?(depth = 100) (e : 'a aexpr) : string =
