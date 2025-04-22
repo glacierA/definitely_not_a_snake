@@ -39,7 +39,7 @@ exception TypeMismatchError of typ * sourcespan expr * typ
 exception
   DeclArity of string * int * int * sourcespan (* name, num args, num types, where defined *)
 
-exception TupleDestructureMismatchError of sourcespan expr * int * int * sourcespan
+exception TupleDestructureMismatchError of sourcespan expr * int * sourcespan
 
 exception AppArityMismatchError of sourcespan expr * int * int * sourcespan
 
@@ -100,9 +100,9 @@ let print_error exn =
   | AppArityMismatchError (func, expected, given, loc) ->
       sprintf "The function %s, defined at %s, expects %d arguments but was given %d"
         (string_of_expr func) (string_of_sourcespan loc) expected given
-  | TupleDestructureMismatchError (tup, expected, given, loc) ->
-      sprintf "The tuple %s, destructured into %d elements at %s, has %d elements"
-        (string_of_expr tup) given (string_of_sourcespan loc) expected
+  | TupleDestructureMismatchError (tup, expected, loc) ->
+      sprintf "The tuple %s at %s, has %d elements" (string_of_expr tup) (string_of_sourcespan loc)
+        expected
   | AccessNotTuple expr ->
       let source = get_tag_E expr in
       sprintf "Expected an expression of type tuple at %s but got %s" (string_of_sourcespan source)

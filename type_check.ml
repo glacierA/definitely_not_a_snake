@@ -295,7 +295,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
   | ETuple (exprs, _), TyAny ->
       let expr_errs = List.map (fun expr -> type_check_expr env expr TyAny) exprs in
       List.concat expr_errs
-  | ETuple (exprs, _), TyTup types ->
+  | ETuple (exprs, source), TyTup types ->
       let num_exprs = List.length exprs in
       let num_types = List.length types in
       let errors =
@@ -306,7 +306,7 @@ and type_check_expr (env : (string * typ) list) (expr : sourcespan expr) (typ : 
           in
           List.concat expr_type_errs
         else
-          [InternalCompilerError "TUPLE SIZE MISMATCH"]
+          [TupleDestructureMismatchError (expr, num_exprs, source)]
         (*TUPLE SIZE TYPE MISMATCH*)
       in
       errors
