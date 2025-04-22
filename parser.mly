@@ -9,7 +9,7 @@ let tok_span(start, endtok) = (Parsing.rhs_start_pos start, Parsing.rhs_end_pos 
 
 %token <int64> NUM
 %token <string> ID TYID VARIANT
-%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE LESS GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW BAR TYPEDEFSTART OF
+%token DEF ANDDEF ADD1 SUB1 LPARENSPACE LPARENNOSPACE RPAREN LBRACK RBRACK LET IN EQUAL COMMA PLUS MINUS TIMES IF COLON ELSECOLON EOF PRINTSTACK TRUE FALSE ISBOOL ISNUM ISTUPLE EQEQ LESSSPACE LESS GREATER LESSEQ GREATEREQ AND OR NOT COLONEQ SEMI NIL LAMBDA BEGIN END SHADOW REC UNDERSCORE INT BOOL ARROW BAR TYPEDEFSTART OF MATCH WITH
 
 %right SEMI
 %left COLON COLONEQ
@@ -46,10 +46,22 @@ namebindings :
   | namebind EQUAL expr { [($1, $3, full_span())] }
   | namebind EQUAL expr COMMA namebindings { ($1, $3, tok_span(1, 3))::$5 }
 
+match_branch :
+| BAR VARIANT LPARENNOSPACE binds RPAREN ARROW expr { ($2, $4, $7) }
+| BAR VARIANT LPARENSPACE binds RPAREN ARROW expr { ($2, $4, $7) }
+| BAR VARIANT ARROW expr { ($2, [], $7) }
+
+
+match_branches :
+  | match_branch { [$1] }
+  | match_branch match_branches { $1::$2 }
+
 expr :
   | LET bindings IN expr { ELet($2, $4, full_span()) }
   | LET REC namebindings IN expr { ELetRec($3, $5, full_span()) }
   | IF expr COLON expr ELSECOLON expr { EIf($2, $4, $6, full_span()) }
+  | MATCH expr WITH match_branches { EMatch ($2, $4, full_span())}
+
   | BEGIN expr END { $2 }
   | binop_expr SEMI expr { ESeq($1, $3, full_span()) }
   | binop_expr { $1 }
