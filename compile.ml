@@ -763,7 +763,11 @@ and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) curr
   | CLambda (args, func_body, tag) ->
       let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
       let free_vars = free_vars (ACExpr body) in
-      let free_var_args = List.map (fun var -> List.assoc var lookup_env) free_vars in
+      let free_var_args =
+        List.map
+          (fun var -> try List.assoc var lookup_env with _ -> failwith "BLABLJASDHLJH")
+          free_vars
+      in
       let lambda_label = sprintf "lambda_%d" tag in
       let done_label = sprintf "done_%d" tag in
       let _, body = compile_fun_body lambda_label free_vars func_body env tag type_env in
@@ -845,7 +849,7 @@ and compile_fun_group
   let lookup_env = try List.assoc current_env env with _ -> failwith "NEWERR" in
   let setup_func_local func =
     let name, _ = func in
-    let local_location = List.assoc name lookup_env in
+    let local_location = try List.assoc name lookup_env with _ -> failwith "LOLOLOL" in
     [ IMov (local_location, Reg RAX);
       IMov (Reg scratch_reg, Const 5L);
       IAdd (local_location, Reg scratch_reg);
