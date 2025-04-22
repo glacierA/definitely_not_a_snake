@@ -102,6 +102,9 @@ uint64_t *copy_heap_structure(uint64_t *garter_val_addr, uint64_t *heap_top, uin
   case TUPLE_TAG:
     elements_to_copy = addr[0] / 2; /*Size of tuple*/
     break;
+  case VARIANT_TAG:
+    elements_to_copy = addr[1] / 2; /* elements in variant type*/
+    break;
   default:
     fprintf(stderr, "Unrecognized tag for garbage collection: %d.\n", tag);
     break;
@@ -162,6 +165,10 @@ uint64_t *copy_if_needed(uint64_t *garter_val_addr, uint64_t *heap_top)
     uint64_t val_ptr = (val - FWD_PTR_TAG);
     uint64_t tag = garter_val_addr[1];
     *garter_val_addr = (val_ptr + tag);
+  }
+  else if ((val & VARIANT_TAG_MASK) == VARIANT_TAG)
+  {
+    return copy_heap_structure(garter_val_addr, heap_top, VARIANT_TAG, 2);
   }
   else
   {

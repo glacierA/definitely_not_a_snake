@@ -4,15 +4,17 @@
 #include <stdint.h>
 
 static const uint64_t NUM_TAG_MASK = 0x0000000000000001;
-static const uint64_t BOOL_TAG_MASK = 0x0000000000000007;
-static const uint64_t TUPLE_TAG_MASK = 0x0000000000000007;
-static const uint64_t CLOSURE_TAG_MASK = 0x0000000000000007;
-static const uint64_t FWD_PTR_TAG_MASK = 0x0000000000000007;
+static const uint64_t BOOL_TAG_MASK = 0x000000000000000F;
+static const uint64_t TUPLE_TAG_MASK = 0x000000000000000F;
+static const uint64_t CLOSURE_TAG_MASK = 0x000000000000000F;
+static const uint64_t FWD_PTR_TAG_MASK = 0x000000000000000F;
+static const uint64_t VARIANT_TAG_MASK = 0x000000000000000F;
 static const uint64_t NUM_TAG = 0x0000000000000000;
-static const uint64_t BOOL_TAG = 0x0000000000000007;
+static const uint64_t BOOL_TAG = 0x000000000000000F;
 static const uint64_t TUPLE_TAG = 0x0000000000000001;
 static const uint64_t CLOSURE_TAG = 0x0000000000000005;
 static const uint64_t FWD_PTR_TAG = 0x0000000000000003;
+static const uint64_t VARIANT_TAG = 0x0000000000000007;
 static const uint64_t BOOL_TRUE = 0xFFFFFFFFFFFFFFFF;
 static const uint64_t BOOL_FALSE = 0x7FFFFFFFFFFFFFFF;
 static const uint64_t NIL = ((uint64_t)NULL | TUPLE_TAG);

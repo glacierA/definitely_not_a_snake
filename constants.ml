@@ -20,9 +20,9 @@ let const_nil = HexConst 0x0000000000000001L
 
 let bool_mask = HexConst 0x8000000000000000L
 
-let bool_tag = 0x0000000000000007L
+let bool_tag = 0x000000000000000FL
 
-let bool_tag_mask = 0x0000000000000007L
+let bool_tag_mask = 0x00000000000000FL
 
 let num_tag = 0x0000000000000000L
 
@@ -30,11 +30,15 @@ let num_tag_mask = 0x0000000000000001L
 
 let tuple_tag = 0x0000000000000001L
 
-let tuple_tag_mask = 0x0000000000000007L
+let tuple_tag_mask = 0x000000000000000FL
 
 let closure_tag = 0x0000000000000005L
 
-let closure_tag_mask = 0x0000000000000007L
+let closure_tag_mask = 0x000000000000000FL
+
+let variant_tag = 0x0000000000000007L
+
+let variant_tag_mask = 0x000000000000000FL
 
 let first_six_args_registers = [RDI; RSI; RDX; RCX; R8; R9]
 
