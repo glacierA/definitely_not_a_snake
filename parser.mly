@@ -49,7 +49,7 @@ namebindings :
 match_branch :
 | BAR VARIANT LPARENNOSPACE binds RPAREN ARROW expr { ($2, $4, $7) }
 | BAR VARIANT LPARENSPACE binds RPAREN ARROW expr { ($2, $4, $7) }
-| BAR VARIANT ARROW expr { ($2, [], $7) }
+| BAR VARIANT ARROW expr { ($2, [], $4) }
 
 
 match_branches :
