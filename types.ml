@@ -54,4 +54,11 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
   | _, _ -> false
 ;;
 
-let get_variant_env (typedef : 'a typedef list) : int name_envt = []
+let get_variant_env (typedefs : 'a typedef list) : int name_envt =
+  let get_type_env (name, variants, _) = List.mapi (fun idx (name, _, _) -> (name, idx)) variants in
+  let get_typedef_env typedef =
+    match typedef with
+    | UnionGroup types -> List.flatten (List.map get_type_env types)
+  in
+  List.flatten (List.map get_typedef_env typedefs)
+;;
