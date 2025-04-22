@@ -158,15 +158,12 @@ let mismatch_err (expected, actual) =
 let rec type_check (prog : sourcespan program) : sourcespan program fallible =
   match prog with
   | Program (types, defns, body, _) -> (
-      print_endline "AT TYPE CHECK";
       let union_types = get_union_types types in
       let variant_types = get_variant_type types in
       let all_types = union_types @ variant_types in
       let env, errs = type_check_groups all_types built_in_types defns in
-      print_endline "AT TYPE CHECK 2";
       let type_check_errs = type_check_expr all_types env body TyAny in
       let all_errs = errs @ type_check_errs in
-      print_endline "MADE IT THROUGH TYPE CHECK";
       match all_errs with
       | [] -> Ok prog
       | errs -> Error errs )
@@ -184,11 +181,9 @@ and type_check_group types_env (env : (string * typ) list) (decls : sourcespan d
     let arg_types = List.map get_type_of_bind binds in
     (name, TyArr (arg_types, typ))
   in
-  print_endline "BEFORE DECL CHECK";
   let func_types = List.map get_name_typ decls in
   let env' = func_types @ env in
   let err_lists = List.map (type_check_decl types_env env') decls in
-  print_endline "AFTER DECL CHECK";
   let errs = List.flatten err_lists in
   (func_types, errs)
 
@@ -439,7 +434,6 @@ and type_check_expr
     | _ -> [TypeError (typ, expr)] )
   | EMatch (expr, branches, source), typ ->
       let expr_errs = type_check_expr types_env env expr TyAny in
-      print_endline "AFTER EXPR CHECK";
       let type_of_branch (_, args, body) =
         let env' = List.flatten (List.map get_bind_env_additions args) @ env in
         type_of types_env env' body
@@ -471,12 +465,9 @@ and type_check_expr
               let num_variants = List.length variants in
               let num_branches = List.length branches in
               if num_variants = num_branches then
-                let _ = print_endline "BEFORE BRANCH CHECK" in
                 let branch_errs = List.flatten (List.map (type_check_branch branches) variants) in
                 if branch_errs = [] then
-                  let _ = print_endline "BEFORE TYPE BRANCH CHECK" in
                   let branch_types = List.map type_of_branch branches in
-                  let _ = print_endline "AFTER TYPE BRANCH CHECK" in
                   if not (all_same_typ branch_types) then
                     [InternalCompilerError "Diverging branches in a match"]
                   else
