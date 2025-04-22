@@ -6,17 +6,17 @@ def link(first: int, rest: intlist) -> intlist:
 and def length(l: intlist) -> int:
     match l with
     | Empty -> 0
-    | Cons(_, rest) -> 1 + length(rest)
+    | Cons(_, rest: intlist) -> 1 + length(rest)
 
 and def sum(l: intlist) -> int:
     match l with
     | Empty -> 0
-    | Cons(first, rest) -> first + sum(rest)
+    | Cons(first: int, rest: intlist) -> first + sum(rest)
 
 and def append(l1: intlist, l2: intlist) -> intlist:
     match l1 with
     | Empty -> l2
-    | Cons(first, rest) -> Cons(first, append(rest))
+    | Cons(first: int, rest: intlist) -> Cons(first, append(rest))
 
 let mylist: intlist = Cons(1, Cons(2, Cons(3, Empty))) in
   let mylist_length: int = length(mylist) in
