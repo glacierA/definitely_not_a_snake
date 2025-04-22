@@ -26,8 +26,8 @@ let rec bind_to_binding (bind : unit bind) (expr : unit expr) : unit binding lis
   | BTuple (binds, _) ->
       let tuple_name = gensym "tuple" in
       let tuple_id = EId (tuple_name, ()) in
-      (* TODO: FIX TyBlank with real type *)
-      let tuple_binding = (BName (tuple_name, TyBlank, ()), expr, ()) in
+      let types = List.map get_type_of_bind binds in
+      let tuple_binding = (BName (tuple_name, TyTup types, ()), expr, ()) in
       let get_expr idx = EGetItem (tuple_id, ENumber (Int64.of_int idx, ()), ()) in
       let bindings =
         List.mapi (fun idx inner_bind -> bind_to_binding inner_bind (get_expr idx)) binds
@@ -44,8 +44,7 @@ let destructure_bind (old_binds, old_body) bind =
   | BBlank _ | BName _ -> (old_binds @ [bind], old_body)
   | BTuple (_, _) ->
       let arg_name = gensym "arg_" in
-      (* TODO: FIX TyBlank with real type *)
-      let new_bind = BName (arg_name, TyBlank, ()) in
+      let new_bind = BName (arg_name, get_type_of_bind bind, ()) in
       let arg_id = EId (arg_name, ()) in
       let bindings = bind_to_binding bind arg_id in
       (new_bind :: old_binds, List.fold_left combine_binding old_body bindings)
@@ -71,8 +70,9 @@ let desugar (p : sourcespan program) : unit program =
         let new_args, body_with_tuple_binds =
           List.fold_left destructure_bind ([], desugared_body) untagged_binds
         in
-        (* TODO: FIX TyBlank with real type *)
-        (BName (name, TyBlank, ()), ELambda (new_args, body_with_tuple_binds, typ, ()), ())
+        ( BName (name, TyArr (List.map get_type_of_bind args, typ), ()),
+          ELambda (new_args, body_with_tuple_binds, typ, ()),
+          () )
   and helpE e =
     match e with
     | ESeq (e1, e2, _) -> ELet ([(BBlank (), helpE e1, ())], helpE e2, ())

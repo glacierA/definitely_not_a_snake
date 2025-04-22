@@ -13,13 +13,6 @@ let rec get_names_and_types bind =
   | BTuple (binds, _) -> List.concat (List.map get_names_and_types binds)
 ;;
 
-let rec get_type_of_bind bind =
-  match bind with
-  | BBlank _ -> TyAny
-  | BName (_, typ, _) -> typ
-  | BTuple (binds, _) -> TyTup (List.map get_type_of_bind binds)
-;;
-
 let get_bind_env_additions bind =
   let names_types_sources = get_names_and_types bind in
   List.map (fun (name, typ, _) -> (name, typ)) names_types_sources
@@ -90,7 +83,7 @@ let rec type_of
       typ
   | EIf (_, thn, _, _) -> type_of type_env var_env thn
   | EPrim1 (Not, _, _) -> TyBool
-  | EPrim1 (PrintStack, e, _) -> type_of type_env var_env e (* TODO: COME BCAK TO DO THIS *)
+  | EPrim1 (PrintStack, e, _) -> type_of type_env var_env e
   | EPrim1 ((Add1 | Sub1), _, _) -> TyInt
   | EPrim1 ((IsBool | IsNum | IsTuple), _, _) -> TyBool
   | EPrim2 (Eq, _, _, _) -> TyBool
@@ -147,13 +140,10 @@ let type_check_tuple_access
           []
         else
           [TypeMismatchError (typ, tup_expr, nth_type)]
-      (* TODO: Replace with type error*)
       else
         tuple_bounds_errs
   | _ -> [AccessNotTuple tup_expr]
 ;;
-
-(*TODO: Create real error type*)
 
 let same_type (expected, actual) = same_type expected actual
 
@@ -292,7 +282,6 @@ and type_check_expr
         []
       else
         [TypeMismatchError (typ, expr, type_of_id)]
-      (*TODO: CREATE A TYPE ERROR*)
   | EIf (cond, thn, els, _), typ ->
       let cond_errs = type_check_expr types_env env cond TyBool in
       let thn_errs = type_check_expr types_env env thn typ in
@@ -381,7 +370,6 @@ and type_check_expr
       else
         tup_and_val_err
   | ESeq (fst, snd, _), typ ->
-      (* TODO: CHECK IF WE NEED TO GET BINDINGS FROM FIRST INTO SECOND *)
       let fst_type_check = type_check_expr types_env env fst TyAny in
       let snd_type_check = type_check_expr types_env env snd typ in
       fst_type_check @ snd_type_check

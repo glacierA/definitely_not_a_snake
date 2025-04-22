@@ -448,3 +448,10 @@ and get_metadata_I (i : 'a immexpr) =
   | ImmNil t -> t
   | ImmNum (_, t) -> t
 ;;
+
+let rec get_type_of_bind bind =
+  match bind with
+  | BBlank _ -> TyAny
+  | BName (_, typ, _) -> typ
+  | BTuple (binds, _) -> TyTup (List.map get_type_of_bind binds)
+;;
