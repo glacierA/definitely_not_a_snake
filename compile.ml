@@ -733,12 +733,12 @@ and compile_anonymous_fun (body : tag cexpr) (env : arg name_envt tag_envt) curr
       let all_closure_data =
         [qword_const (2 * arity); Label lambda_label; qword_const num_free_vars] @ free_var_args
       in
-      let populate_closure_data = compile_heap_block all_closure_data (Int64.to_int closure_tag) in
+      let populate_closure_data = compile_heap_block all_closure_data closure_tag in
       [IJmp (Label done_label)] @ [ILabel lambda_label] @ body @ [ILabel done_label]
       @ populate_closure_data
   | _ -> raise (InternalCompilerError "Compile_anonymous_fun only takes lambdas")
 
-and compile_heap_block (elements : arg list) (type_tag : tag) : instruction list =
+and compile_heap_block (elements : arg list) (type_tag : Int64.t) : instruction list =
   let size = List.length elements in
   let maybe_padded_size =
     if size mod 2 == 1 then
@@ -753,41 +753,22 @@ and compile_heap_block (elements : arg list) (type_tag : tag) : instruction list
          (fun idx arg -> [IMov (Reg scratch_reg, arg); IMov (RegOffset (idx, RAX), Reg scratch_reg)])
          elements )
   in
-  allocate_heap_space @ populate_data @ add_number_to_register RAX type_tag
+  allocate_heap_space @ populate_data @ add_number_to_register RAX (Int64.to_int type_tag)
 
 and compile_tuple (elements : tag immexpr list) env tag =
   let imms = List.map (fun imm -> compile_imm imm env tag) elements in
   let size = List.length elements in
-  compile_heap_block (qword_const (2 * size) :: imms) (Int64.to_int tuple_tag)
+  compile_heap_block (qword_const (2 * size) :: imms) tuple_tag
 
 (** much like a tuple, generate instructions to store in heap memory a custom user type in the shape 
   [variant, num elements, element1, element2, ...] 
   YOU SHOULD PROBABLY ABSTRACT THIS WITH COMPILE_TUPLE*)
 and compile_variant variant_name (elements : tag immexpr list) env tag (type_env : tag name_envt) =
-  let variant_tag = find type_env variant_name in
-  let constant_stuff_size = 2 in
-  (* a "constant stuff" array would be helpful to abstract the size calculation across tuples, closures, and variants *)
-  let size = List.length elements in
+  let specific_variant_tag = find type_env variant_name in
   let imms = List.map (fun imm -> compile_imm imm env tag) elements in
-  let set_tuple_words =
-    List.concat
-      (List.mapi
-         (fun idx imm ->
-           [ IMov (Reg scratch_reg, imm);
-             IMov (RegOffset (idx + constant_stuff_size, RAX), Reg scratch_reg) ] )
-         imms )
-  in
-  let num_words_to_request =
-    if (size + constant_stuff_size) (*Length word*) mod 2 == 1 then
-      size + constant_stuff_size + 1
-    else
-      size + constant_stuff_size
-  in
-  let total_size = num_words_to_request * word_size in
-  request_heap_size total_size
-  @ move_const_to_arg (RegOffset (0, RAX)) (2 * size)
-  @ set_tuple_words
-  @ add_number_to_register RAX 1 (*TUPLE TAG*)
+  compile_heap_block
+    ([qword_const specific_variant_tag; qword_const (2 * List.length elements)] @ imms)
+    variant_tag
 
 and compile_named_fun (fun_name : string) (body : tag cexpr) (env : arg name_envt tag_envt) :
     instruction list * instruction list =
