@@ -65,7 +65,8 @@ let rec type_of
       | TyUnion (_, variants) -> List.mem_assoc name variants
       | _ -> false
     in
-    try List.find correct_type types with _ -> failwith "CHECKING"
+    let (TyUnion (name, _)) = List.find correct_type types in
+    TyName name
   in
   match expr with
   | ENumber _ -> TyInt (* by T-Int *)

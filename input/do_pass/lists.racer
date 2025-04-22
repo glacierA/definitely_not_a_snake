@@ -13,12 +13,15 @@ and def sum(l: intlist) -> int:
     | Empty -> 0
     | Cons(first: int, rest: intlist) -> first + sum(rest)
 
-
+and def append(l1: intlist, l2: intlist) -> intlist:
+    match l1 with
+    | Empty -> l2
+    | Cons(first: int, rest: intlist) -> Cons(first, append(rest, l2))
 
 let mylist: intlist = Cons(1, Cons(2, Cons(3, Empty))) in
   let mylist_length: int = length(mylist) in
   let mylist_sum: int = sum(mylist) in
-  let repeated_mylist: intlist = mylist in 
+  let repeated_mylist: intlist = append(mylist,mylist) in 
   let repeated_length: int = length(repeated_mylist) in
   let repeated_sum: int = sum(repeated_mylist) in
   (mylist_length == 3) && (mylist_sum == 6) && (repeated_length == 6) && (repeated_sum == 12)
