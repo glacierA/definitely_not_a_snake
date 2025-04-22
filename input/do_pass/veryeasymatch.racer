@@ -1,0 +1,4 @@
+type myint = Mine of int 
+
+let y: myint = Mine(1) in
+let x: int = match y with | Mine (a) -> a in x
