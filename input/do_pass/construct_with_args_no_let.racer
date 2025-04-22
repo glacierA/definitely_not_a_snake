@@ -1,0 +1,3 @@
+type intlist = Empty | Cons of int * intlist
+
+Cons(4, Empty)

@@ -1,0 +1,4 @@
+type intlist = Empty | Cons of int * intlist
+
+let x: intlist = Cons(4, Empty) in
+x
