@@ -1061,6 +1061,35 @@ and compile_tuple (elements : tag immexpr list) env tag =
   @ set_tuple_words
   @ add_number_to_register RAX 1 (*TUPLE TAG*)
 
+(** much like a tuple, generate instructions to store in heap memory a custom user type in the shape 
+[variant, num elements, element1, element2, ...] 
+YOU SHOULD PROBABLY ABSTRACT THIS WITH COMPILE_TUPLE*)
+and compile_variant variant_name (elements : tag immexpr list) env tag (type_env : tag name_envt) =
+  let variant_tag = find type_env variant_name in
+  let constant_stuff_size = 2 in
+  (* a "constant stuff" array would be helpful to abstract the size calculation across tuples, closures, and variants *)
+  let size = List.length elements in
+  let imms = List.map (fun imm -> compile_imm imm env tag) elements in
+  let set_tuple_words =
+    List.concat
+      (List.mapi
+         (fun idx imm ->
+           [ IMov (Reg scratch_reg, imm);
+             IMov (RegOffset (idx + constant_stuff_size, RAX), Reg scratch_reg) ] )
+         imms )
+  in
+  let num_words_to_request =
+    if (size + constant_stuff_size) (*Length word*) mod 2 == 1 then
+      size + constant_stuff_size + 1
+    else
+      size + constant_stuff_size
+  in
+  let total_size = num_words_to_request * word_size in
+  request_heap_size total_size
+  @ move_const_to_arg (RegOffset (0, RAX)) (2 * size)
+  @ set_tuple_words
+  @ add_number_to_register RAX 1 (*TUPLE TAG*)
+
 and validate_tuple_idx_bounds (tuple_imm : arg) (idx_imm : arg) tuple_err num_err =
   let check_tuple_imm_is_tuple = jump_not_tuple tuple_imm tuple_err in
   let check_idx_imm_is_number = jump_not_num idx_imm num_err in
@@ -1138,7 +1167,7 @@ and compile_cexpr (e : tag cexpr) (env : arg name_envt tag_envt) current_env =
   | CGetItem (tup, idx, _) -> compile_get_tuple tup idx env current_env
   | CSetItem (tup, idx, new_val, _) -> compile_set_tuple tup idx new_val env current_env
   | CLambda _ -> compile_anonymous_fun e env current_env
-  | CVariant _ -> failwith ""
+  | CVariant (name, vals, _) -> failwith ""
   | CMatch _ -> failwith ""
 
 and compile_imm e (env : arg name_envt tag_envt) tag =
