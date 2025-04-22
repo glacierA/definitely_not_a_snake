@@ -1,2 +1,2 @@
 let x: int = if print<bool>(true) : print<int>(4) else: print<int>(8) in
-    if print<bool>(false) : !(true) else: ((x + x) * (print<int>(x - (sub1(x))))) 
+    if print<bool>(false) : !(true) else: ((x + x) * (print<int>(x - (sub1(x)))))  > 1
