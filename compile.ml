@@ -951,9 +951,7 @@ and compile_prim1 (op : prim1) (expr : tag immexpr) (tag : tag) env current_env 
     let is_not_type_label = sprintf "%s_%d" label tag in
     jump_if_not_type imm is_not_type_label @ true_if_type is_not_type_label
   in
-  let arith_op instruction =
-    jump_not_num imm err_ARITH_NOT_NUM @ [instruction; IJo (Label err_OVERFLOW)]
-  in
+  let arith_op instruction = [instruction; IJo (Label err_OVERFLOW)] in
   let logic_op operation_instructions =
     jump_not_bool imm err_LOGIC_NOT_BOOL @ operation_instructions
   in
