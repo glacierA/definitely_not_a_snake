@@ -1,6 +1,7 @@
 open Exprs
 open Errors
 open Phases
+open Types
 open Utils
 
 let rec get_names bind =
@@ -70,20 +71,26 @@ let fun_name_and_meta decl =
   (fun_name, meta)
 ;;
 
+let rec wf_bind type_env bind =
+  match bind with
+  | BBlank _ -> []
+  | BName (_, typ, _) -> wf_type type_env typ
+  | BTuple (binds, _) -> List.flatten (List.map (wf_bind type_env) binds)
+
 (* lec rec only alows names for bindings *)
-let rec wf_let bindings body var_env =
+and wf_let bindings body type_env var_env =
   let all_binding_names = get_name_binds (List.map get_bind bindings) in
-  let rec wf_let_rec bindings body var_env =
+  let rec wf_let_rec bindings body type_env var_env =
     match bindings with
-    | [] -> wf_expr var_env body
+    | [] -> wf_expr type_env var_env body
     | (bind, expr, _) :: rest ->
-        wf_expr var_env expr @ wf_let_rec rest body (get_names bind @ var_env)
+        wf_expr type_env var_env expr @ wf_let_rec rest body type_env (get_names bind @ var_env)
   in
-  check_unique_names all_binding_names @ wf_let_rec bindings body var_env
+  check_unique_names all_binding_names @ wf_let_rec bindings body type_env var_env
 
 (* returns a list of errors from letrec exprs. we think that the parser should prevent 
    letrecs from accepting _ and tuples as names *)
-and wf_letrec bindings body env =
+and wf_letrec bindings body type_env var_env =
   let get_bind_name (bind : sourcespan bind) : string =
     match bind with
     | BBlank _ -> raise (InternalCompilerError "BBlank does not have a name")
@@ -105,16 +112,79 @@ and wf_letrec bindings body env =
   in
   let binds = List.map (fun (bind, _, _) -> bind) bindings in
   let exprs = List.map (fun (_, expr, _) -> expr) bindings in
-  let updated_env = get_name_source_pairs binds @ env in
-  let wf_letrec_expr = wf_expr updated_env in
+  let updated_env = get_name_source_pairs binds @ var_env in
+  let wf_letrec_expr = wf_expr type_env updated_env in
   get_unique_name_errs binds
+  @ List.concat (List.map (wf_bind type_env) binds)
   @ List.concat (List.map bind_type_errs bindings)
   @ List.concat (List.map wf_letrec_expr exprs)
   @ wf_letrec_expr body
 
-and wf_expr var_env expr =
-  let wf_subEs exprs = List.concat (List.map (fun expr -> wf_expr var_env expr) exprs) in
-  let wf_subexpr = wf_expr var_env in
+and wf_type names (typ : typ) =
+  match typ with
+  | TyNil | TyInt | TyBool | TyAny | TyVar _ | TyBlank -> []
+  | TyName name ->
+      if List.mem_assoc name names then
+        []
+      else
+        (* TODO ADD GOOD ERROR *)
+        [InternalCompilerError (Printf.sprintf "Type %s does not exist" name)]
+  | TyTup types -> List.flatten (List.map (wf_type names) types)
+  | TyArr (args, out) -> List.flatten (List.map (wf_type names) (out :: args))
+  | TyApp (app, types_to_app) -> List.flatten (List.map (wf_type names) (app :: types_to_app))
+  | TyUnion (name, variants) ->
+      raise
+        (InternalCompilerError
+           "Union types should be constructed from within the compiler, not parsed" )
+
+and wf_variant names (variant : string * typ * sourcespan) =
+  let variant_name, typ, _ = variant in
+  let duplicate_variant_name =
+    if List.mem_assoc variant_name names then
+      (* ADD GOOD DUPLICATE TYPE ERROR *)
+      [InternalCompilerError "DUPLICATED VARIANT NAME"]
+    else
+      []
+  in
+  duplicate_variant_name @ wf_type names typ
+
+and wf_variants names variants =
+  match variants with
+  | [] -> (names, [])
+  | (name, typ, source) :: rest ->
+      let errs = wf_variant names (name, typ, source) in
+      let names' = (name, source) :: names in
+      let names'', errs2 = wf_variants names' rest in
+      (names'', errs @ errs2)
+
+and wf_typedef names (typ : string * (string * typ * sourcespan) list * sourcespan) =
+  let _, variants, _ = typ in
+  wf_variants names variants
+
+and wf_typedef_group names (typedef : 'a typedef) =
+  let get_type_names (name, _, source) = (name, source) in
+  match typedef with
+  | UnionGroup types ->
+      let type_names = List.map get_type_names types in
+      let names' = type_names @ names in
+      List.fold_left
+        (fun (names, errs) typedef ->
+          let names', errs2 = wf_typedef names typedef in
+          (names', errs @ errs2) )
+        (names', []) types
+
+and wf_typedef_groups typedefs =
+  let names = [] in
+  let errs = [] in
+  List.fold_left
+    (fun (names, errs) typedef_group ->
+      let names', errs2 = wf_typedef_group names typedef_group in
+      (names', errs @ errs2) )
+    (names, errs) typedefs
+
+and wf_expr type_env var_env expr =
+  let wf_subEs exprs = List.concat (List.map (fun expr -> wf_expr type_env var_env expr) exprs) in
+  let wf_subexpr = wf_expr type_env var_env in
   let wf_exprs exprs = List.concat (List.map wf_subexpr exprs) in
   match expr with
   | ENumber (n, source) ->
@@ -130,7 +200,7 @@ and wf_expr var_env expr =
       let sub_errs = wf_subEs [tuple; idx] in
       let is_num_errs =
         match idx with
-        | ENumber (n, _) -> []
+        | ENumber _ -> []
         | _ -> [InternalCompilerError "ACCESS WITH NON NUMBER LITERAL"]
         (*TODO: Create tuple access with non number error*)
       in
@@ -147,20 +217,46 @@ and wf_expr var_env expr =
   | EPrim1 (_, expr, _) -> wf_subEs [expr]
   | EPrim2 (_, expr1, expr2, _) -> wf_subEs [expr1; expr2]
   | EIf (cond, thn, els, _) -> wf_subEs [cond; thn; els]
-  | ELambda (binds, body, _, _) ->
+  | ELambda (binds, body, typ, _) ->
       let arg_names = get_name_binds binds in
-      check_unique_names arg_names @ wf_expr (arg_names @ var_env) body
-  | EApp (func, arg_exprs, typs, _, _) -> wf_exprs (func :: arg_exprs)
+      let bind_typ_errs = List.flatten (List.map (wf_bind type_env) binds) in
+      let out_type_err = wf_type type_env typ in
+      check_unique_names arg_names
+      @ bind_typ_errs
+      @ out_type_err
+      @ wf_expr type_env (arg_names @ var_env) body
+  | EApp (func, arg_exprs, typs, _, _) ->
+      wf_exprs (func :: arg_exprs) @ List.flatten (List.map (wf_type type_env) typs)
   | ESeq (fst, snd, _) -> wf_subEs [fst; snd]
-  | ELet (bindings, body, _) -> wf_let bindings body var_env
-  | ELetRec (bindings, body, _) -> wf_letrec bindings body var_env
+  | ELet (bindings, body, _) -> wf_let bindings body type_env var_env
+  | ELetRec (bindings, body, _) -> wf_letrec bindings body type_env var_env
+  | EVariant (name, args, _) ->
+      let constructor_errs = wf_type type_env (TyName name) in
+      let arg_errs = wf_subEs args in
+      constructor_errs @ arg_errs
+  | EMatch (expr, clauses, _) ->
+      let expr_errs = wf_subEs [expr] in
+      let get_clause_errs (variant, args, body) =
+        let variant_errs = wf_type type_env (TyName variant) in
+        let arg_names = get_name_binds args in
+        let bind_errs = check_unique_names arg_names in
+        let bind_type_errs = List.flatten (List.map (wf_bind type_env) args) in
+        variant_errs @ bind_errs @ bind_type_errs @ wf_expr type_env (arg_names @ var_env) body
+      in
+      let all_clause_errs = List.flatten (List.map get_clause_errs clauses) in
+      expr_errs @ all_clause_errs
 
-and wf_decls decls =
+and wf_decls type_env decls =
   let group_fun_names = List.map fun_name_and_meta decls in
   let wf_decl d =
-    let (DFun (name, args, body, _, source)) = d in
+    let (DFun (name, args, body, out, source)) = d in
     let all_arg_names = (name, source) :: get_name_binds args in
-    check_unique_names all_arg_names @ wf_expr (all_arg_names @ group_fun_names) body
+    let bind_type_errs = List.flatten (List.map (wf_bind type_env) args) in
+    let out_type_errs = wf_type type_env out in
+    check_unique_names all_arg_names
+    @ bind_type_errs
+    @ out_type_errs
+    @ wf_expr type_env (all_arg_names @ group_fun_names) body
   in
   let unique_fun_name_errs = check_unique_names group_fun_names in
   let fun_errs = List.concat (List.map wf_decl decls) in
@@ -169,10 +265,11 @@ and wf_decls decls =
 
 let is_well_formed (p : sourcespan program) : sourcespan program fallible =
   let (Program (types, decls, body, _)) = p in
-  let fun_errs = List.concat (List.map wf_decls decls) in
+  let type_names, typedef_errs = wf_typedef_groups types in
+  let fun_errs = List.concat (List.map (wf_decls type_names) decls) in
   let fun_names = List.map fun_name_and_meta (List.concat decls) in
-  let body_errs = wf_expr fun_names body in
-  let all_errs = fun_errs @ body_errs in
+  let body_errs = wf_expr type_names fun_names body in
+  let all_errs = typedef_errs @ fun_errs @ body_errs in
   if all_errs = [] then
     Result.ok p
   else
