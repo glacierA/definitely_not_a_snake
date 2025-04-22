@@ -763,7 +763,7 @@ and compile_tuple (elements : tag immexpr list) env tag =
   compile_heap_block (qword_const (2 * size) :: imms) tuple_tag
 
 (** much like a tuple, generate instructions to store in heap memory a custom user type in the shape 
-  [variant, num elements, element1, element2, ...] 
+  [variant_tag, num elements, element1, element2, ...] 
   YOU SHOULD PROBABLY ABSTRACT THIS WITH COMPILE_TUPLE*)
 and compile_variant variant_name (elements : tag immexpr list) env tag (type_env : tag name_envt) =
   let specific_variant_tag = find type_env variant_name in
@@ -1118,6 +1118,53 @@ and compile_set_tuple
       IMov (RegOffsetReg (RAX, scratch_reg, word_size, word_size), second_scratch_reg);
       IMov (Reg RAX, new_val_imm) ]
 
+and compile_match
+    (e : tag immexpr)
+    (branches : (string * string list * tag aexpr) list)
+    (env : arg name_envt tag_envt)
+    current_env
+    (type_env : tag name_envt) : instruction list =
+  let variant_tuple_location = compile_imm e env current_env in
+  let lookup_env = List.assoc current_env env in
+  let e_tag = get_metadata_I e in
+  let done_label = sprintf "done_%d" e_tag in
+  let variant_label name = sprintf "%s_%d" name e_tag in
+  let load_variant_tuple_location_into_scratch =
+    [IMov (Reg scratch_reg, variant_tuple_location); ISub (Reg scratch_reg, Const variant_tag)]
+  in
+  let compiled_branches =
+    let move_binds_instructions binds =
+      List.concat
+        (List.mapi
+           (fun idx bind ->
+             [ IMov
+                 ( (try find lookup_env bind with _ -> failwith "ERR 2"),
+                   RegOffset (idx + 2, scratch_reg) ) ] )
+           binds )
+    in
+    let help (name, binds, body) =
+      let load_binds = move_binds_instructions binds in
+      let body_instructions = compile_aexpr body env current_env type_env in
+      [ILabel (variant_label name)]
+      @ load_variant_tuple_location_into_scratch @ load_binds @ body_instructions
+      @ [IJmp (Label done_label)]
+    in
+    List.concat (List.map help branches)
+  in
+  let branch_apart_instructions =
+    let help (name, _, _) =
+      let load_variant_tag_into_scratch_reg =
+        load_variant_tuple_location_into_scratch
+        @ [IMov (Reg scratch_reg, RegOffset (0, scratch_reg))]
+      in
+      load_variant_tag_into_scratch_reg
+      @ [ ICmp (Reg scratch_reg, qword_const (List.assoc name type_env));
+          IJe (Label (variant_label name)) ]
+    in
+    List.concat (List.map help branches)
+  in
+  branch_apart_instructions @ compiled_branches @ [ILabel done_label]
+
 and compile_cexpr
     (e : tag cexpr)
     (env : arg name_envt tag_envt)
@@ -1140,7 +1187,7 @@ and compile_cexpr
   | CSetItem (tup, idx, new_val, _) -> compile_set_tuple tup idx new_val env current_env
   | CLambda _ -> compile_anonymous_fun e env current_env type_env
   | CVariant (name, vals, _) -> compile_variant name vals env current_env type_env
-  | CMatch _ -> failwith ""
+  | CMatch (e, branches, _) -> compile_match e branches env current_env type_env
 
 and compile_imm e (env : arg name_envt tag_envt) tag =
   match e with
