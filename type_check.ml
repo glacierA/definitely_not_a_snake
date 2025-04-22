@@ -96,7 +96,7 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
     | (_, binds, body) :: _ ->
         let env' = List.flatten (List.map get_bind_env_additions binds) @ env in
         type_of env' body )
-  | _ -> raise (NotYetImplemented "bleh")
+  | _ -> raise (NotYetImplemented (Printf.sprintf "bleh %s" (string_of_expr expr)))
 ;;
 
 let type_check_tuple_access
