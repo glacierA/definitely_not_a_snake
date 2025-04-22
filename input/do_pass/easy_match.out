@@ -1,9 +1,3 @@
-type int_bin_tree = Leaf | Node of int * int_bin_tree * int_bin_tree 
+Node(1, Node(2, Leaf, Leaf), Leaf)
 
-let x: int_bin_tree = Node(1, Node(2), Leaf) in
-let rec reverse_bin_tree: [int_bin_tree] -> int_bin_tree = 
-    (lambda (bin: int_bin_tree) -> int_bin_tree: )
-        match bin with 
-            | Leaf -> Leaf
-            | Node (val, left, right) -> Node(val, reverse_bin_tree(left), reverse_bin_tree(right)) in
-reverse_bin_tree(x)
+(1, (), (2, (), ()))
