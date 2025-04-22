@@ -983,11 +983,6 @@ and compile_prim2
   let done_label = sprintf "done_%d" tag in
   (* Leaves imm1 in RAX, imm2 in scratch_reg *)
   let move_imms_to_registers = [IMov (Reg RAX, imm1); IMov (Reg scratch_reg, imm2)] in
-  let validate_nums error_label =
-    let validate_num1 = jump_not_num imm1 error_label in
-    let validate_num2 = jump_not_num imm2 error_label in
-    validate_num1 @ validate_num2
-  in
   (* arithmetic ops assumes the left operand is in RAX and the right operand is in scratch_reg *)
   let arithmetic_op arith_instructions =
     (* let check_num_tags = validate_nums err_ARITH_NOT_NUM in *)
@@ -1008,7 +1003,6 @@ and compile_prim2
         ILabel done_label ]
   in
   let compare_num comparison_name (jump_constructor : string -> instruction) =
-    (* validate_nums err_COMP_NOT_NUM @  *)
     compare_values comparison_name jump_constructor
   in
   match op with
