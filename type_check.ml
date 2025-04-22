@@ -90,14 +90,14 @@ let type_check_tuple_access
       let tuple_bounds_errs = check_bounds (List.length types) index in
       if List.length tuple_bounds_errs = 0 then
         let nth_type = List.nth types (Int64.to_int index) in
-        if typ = TyAny || nth_type = typ then
+        if same_type typ nth_type then
           []
         else
-          [InternalCompilerError "Type mismatch on tuple access"]
+          [TypeMismatchError (typ, tup_expr, nth_type)]
       (* TODO: Replace with type error*)
       else
         tuple_bounds_errs
-  | _ -> raise (InternalCompilerError "Type of tuple expression is not a tuple")
+  | _ -> [AccessNotTuple tup_expr]
 ;;
 
 (*TODO: Create real error type*)
@@ -211,7 +211,7 @@ and type_check_app env func_expr arg_exprs parametric_types expected_type =
             List.map mismatch_err mismatched_types
           else
             let function_source = get_tag_E func_expr in
-            [AppArityMismatch (func_expr, expected_arity, actual_arity, function_source)]
+            [AppArityMismatchError (func_expr, expected_arity, actual_arity, function_source)]
         in
         let parametric_args = remove_dups (List.flatten (List.map get_parametric_args typ_args)) in
         if List.length parametric_args = List.length parametric_types then

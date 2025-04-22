@@ -30,12 +30,20 @@ exception LetRecNonFunction of sourcespan bind * sourcespan (* name binding, whe
 
 exception ShouldBeFunction of string * sourcespan (* name, where defined *)
 
-exception TypeError of typ * sourcespan expr (* expected type, at location *)
+exception
+  TypeError of
+    typ * sourcespan expr (* expected type, but some kind of error in the expression, at location *)
+
+exception TypeMismatchError of typ * sourcespan expr * typ
 
 exception
   DeclArity of string * int * int * sourcespan (* name, num args, num types, where defined *)
 
-exception AppArityMismatch of sourcespan expr * int * int * sourcespan
+exception TupleDestructureMismatchError of sourcespan expr * int * int * sourcespan
+
+exception AppArityMismatchError of sourcespan expr * int * int * sourcespan
+
+exception AccessNotTuple of sourcespan expr
 
 let known_compiletime_exn exn =
   match exn with
@@ -53,7 +61,10 @@ let known_compiletime_exn exn =
    |LetRecNonFunction _
    |Unsupported _
    |TypeError _
-   |AppArityMismatch _
+   |AppArityMismatchError _
+   |TupleDestructureMismatchError _
+   |TypeMismatchError _
+   |AccessNotTuple _
    |Arity _ -> true
   | _ -> false
 ;;
@@ -86,10 +97,20 @@ let print_error exn =
   | DeclArity (name, num_args, num_types, loc) ->
       sprintf "The function %s, defined at %s, has %d arguments but only %d types provided" name
         (string_of_sourcespan loc) num_args num_types
-  | AppArityMismatch (func, expected, given, loc) ->
-      sprintf "The function %s, defined at %s, expects %s arguments but was given %s"
-        (string_of_expr func) (string_of_sourcespan loc) (string_of_int expected)
-        (string_of_int given)
+  | AppArityMismatchError (func, expected, given, loc) ->
+      sprintf "The function %s, defined at %s, expects %d arguments but was given %d"
+        (string_of_expr func) (string_of_sourcespan loc) expected given
+  | TupleDestructureMismatchError (tup, expected, given, loc) ->
+      sprintf "The tuple %s, destructured into %d elements at %s, has %d elements"
+        (string_of_expr tup) given (string_of_sourcespan loc) expected
+  | AccessNotTuple expr ->
+      let source = get_tag_E expr in
+      sprintf "Expected an expression of type tuple at %s but got %s" (string_of_sourcespan source)
+        (string_of_expr expr)
+  | TypeMismatchError (expected, expr, given) ->
+      let source = get_tag_E expr in
+      sprintf "Expected value of type %s at %s but got %s of type %s" (string_of_type expected)
+        (string_of_sourcespan source) (string_of_expr expr) (string_of_type given)
   | ShouldBeFunction (name, loc) ->
       sprintf "The function %s, at %s, should be function" name (string_of_sourcespan loc)
   | LetRecNonFunction (bind, loc) ->
