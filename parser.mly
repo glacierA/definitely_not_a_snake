@@ -120,6 +120,8 @@ binop_operand :
   | LPARENSPACE LAMBDA LPARENSPACE RPAREN ARROW typ COLON expr RPAREN { ELambda([], $8, $6, full_span()) }
   // Union Constructors
   | VARIANT {EVariant($1, [], full_span())}
+  | VARIANT LPARENNOSPACE exprs RPAREN { EVariant($1, $3) }
+  | VARIANT LPARENSPACE exprs RPAREN { EVariant($1, $3) }
   // Simple cases
   | const { $1 }
   | id { $1 }
