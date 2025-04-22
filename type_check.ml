@@ -4,6 +4,7 @@ open Exprs
 open Phases
 open Pretty
 open Types
+open Utils
 
 let rec get_names_and_types bind =
   match bind with
@@ -36,6 +37,26 @@ let check_bounds expr size idx =
     [GetTooHigh (expr, size, Int64.to_int idx)]
   else
     []
+;;
+
+let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
+  match typ with
+  | TyBlank | TyNil | TyInt | TyBool | TyAny | TyName _ -> typ
+  | TyVar name ->
+      if List.mem_assoc name env then
+        List.assoc name env
+      else
+        typ
+  | TyTup types ->
+      TyTup (List.map (replace_with env) types) (* All the types of elements in a tuple *)
+  | TyArr (args, out) ->
+      TyArr (List.map (replace_with env) args, replace_with env out)
+      (* Arrow types, containing argument types and return type *)
+  | TyApp (base, apps) -> TyApp (replace_with env base, List.map (replace_with env) apps)
+  | TyUnion (name, variants) ->
+      let names, typs = List.split variants in
+      let typs' = List.map (replace_with env) typs in
+      TyUnion (name, List.combine names typs')
 ;;
 
 (* This function requires that the expression is type sound *)
@@ -84,10 +105,16 @@ let rec type_of (env : (string * typ) list) (expr : sourcespan expr) : typ =
       | _ -> raise (InternalCompilerError "") )
   | ESetItem (_, _, value, _) -> type_of env value
   | ELambda (args, _, output, _) -> TyArr (List.map get_type_of_bind args, output)
-  | EApp (func, _, _, _, _) -> (
+  | EApp (func, _, parametric_types, _, _) -> (
       let func_type = type_of env func in
       match func_type with
-      | TyArr (_, out) -> out
+      | TyArr (typ_args, out) ->
+          let parametric_args =
+            remove_dups (List.flatten (List.map get_parametric_args typ_args))
+          in
+          let parametric_type_env = List.combine parametric_args parametric_types in
+          let out = replace_with parametric_type_env out in
+          out
       | _ -> raise (InternalCompilerError "Expected a function but got") )
   | EVariant (name, _, _) -> find_parent_of_variant name env
   | EMatch (_, branches, _) -> (
@@ -127,39 +154,6 @@ let same_type (expected, actual) = same_type expected actual
 let mismatch_err (expected, actual) =
   InternalCompilerError
     (Printf.sprintf "Expected %s but got %s" (string_of_type expected) (string_of_type actual))
-;;
-
-let remove_dups (list : 'a list) =
-  let rec remove_dups_acc typ_args acc =
-    match typ_args with
-    | [] -> acc
-    | first :: rest ->
-        if List.mem first acc then
-          remove_dups_acc rest acc
-        else
-          remove_dups_acc rest (acc @ [first])
-  in
-  remove_dups_acc list []
-;;
-
-let rec replace_with (env : (string * typ) list) (typ : typ) : typ =
-  match typ with
-  | TyBlank | TyNil | TyInt | TyBool | TyAny | TyName _ -> typ
-  | TyVar name ->
-      if List.mem_assoc name env then
-        List.assoc name env
-      else
-        typ
-  | TyTup types ->
-      TyTup (List.map (replace_with env) types) (* All the types of elements in a tuple *)
-  | TyArr (args, out) ->
-      TyArr (List.map (replace_with env) args, replace_with env out)
-      (* Arrow types, containing argument types and return type *)
-  | TyApp (base, apps) -> TyApp (replace_with env base, List.map (replace_with env) apps)
-  | TyUnion (name, variants) ->
-      let names, typs = List.split variants in
-      let typs' = List.map (replace_with env) typs in
-      TyUnion (name, List.combine names typs')
 ;;
 
 (* Type applications, like `int list`, if we add them *)

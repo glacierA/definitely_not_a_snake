@@ -24,3 +24,16 @@ let get_first_n_elements list n =
   in
   get_first_n_elements list [] n
 ;;
+
+let remove_dups (list : 'a list) =
+  let rec remove_dups_acc typ_args acc =
+    match typ_args with
+    | [] -> acc
+    | first :: rest ->
+        if List.mem first acc then
+          remove_dups_acc rest acc
+        else
+          remove_dups_acc rest (acc @ [first])
+  in
+  remove_dups_acc list []
+;;
