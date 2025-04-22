@@ -1021,17 +1021,6 @@ and compile_native_fun (name : string) (args : arg list) =
 and compile_snake_fun (func : tag immexpr) (args : arg list) env current_env =
   let closure_imm = compile_imm func env current_env in
   let args_setup, number_args_pushed = setup_func_args (closure_imm :: args) Snake in
-  (* let check_closure = jump_not_func closure_imm err_CALL_NOT_CLOSURE in *)
-  (* let arity_check =
-    let function_arity = List.length args in
-    [ IMov (Reg RAX, closure_imm);
-      ISub (Reg RAX, Sized (QWORD_PTR, Const closure_tag));
-      IMov (Reg scratch_reg, RegOffset (0, RAX));
-      IMov (Reg RAX, Const (Int64.of_int (2 * function_arity)));
-      ICmp (Reg RAX, Reg scratch_reg);
-      IJne (Label err_CALL_ARITY_ERR) ]
-  in *)
-  (* check_closure @ arity_check  *)
   preserve_temp_registers @ args_setup
   @ [ IMov (Reg RAX, closure_imm);
       IAdd (Reg RAX, Const 3L);
