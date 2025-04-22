@@ -184,6 +184,6 @@ decls :
 
 
 program :
-  | decls expr EOF { Program($1, $2, full_span()) }
+  | decls expr EOF { Program([], $1, $2, full_span()) }
 
 %%

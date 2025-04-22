@@ -89,7 +89,7 @@ and 'a expr =
 
 type 'a decl = DFun of string * 'a bind list * 'a expr * typ * 'a
 
-type 'a program = Program of 'a decl list list * 'a expr * 'a
+type 'a program = Program of 'a typedef list * 'a decl list list * 'a expr * 'a
 
 type 'a immexpr =
   (* immediate expressions *)
@@ -250,13 +250,23 @@ and map_tag_D (f : 'a -> 'b) d =
       let tag_body = map_tag_E f body in
       DFun (name, tag_args, tag_body, typ, tag_fun)
 
+and map_tag_T (f : 'a -> 'b) type_group =
+  let map_tag_variant (name, typ, a) = (name, typ, f a) in
+  let map_tag_type (name, variants, a) =
+    let tag_type = f a in
+    (name, List.map map_tag_variant variants, tag_type)
+  in
+  match type_group with
+  | UnionGroup typedefs -> UnionGroup (List.map map_tag_type typedefs)
+
 and map_tag_P (f : 'a -> 'b) p =
   match p with
-  | Program (declgroups, body, a) ->
+  | Program (typedefs, declgroups, body, a) ->
       let tag_a = f a in
+      let tag_types = List.map (map_tag_T f) typedefs in
       let tag_decls = List.map (fun group -> List.map (map_tag_D f) group) declgroups in
       let tag_body = map_tag_E f body in
-      Program (tag_decls, tag_body, tag_a)
+      Program (tag_types, tag_decls, tag_body, tag_a)
 ;;
 
 let tag (p : 'a program) : tag program =
@@ -287,8 +297,12 @@ let prog_and_tag (p : 'a program) : ('a * tag) program =
 
 let rec untagP (p : 'a program) : unit program =
   match p with
-  | Program (decls, body, _) ->
-      Program (List.map (fun group -> List.map untagD group) decls, untagE body, ())
+  | Program (typedefs, decls, body, _) ->
+      Program
+        ( List.map untagT typedefs,
+          List.map (fun group -> List.map untagD group) decls,
+          untagE body,
+          () )
 
 and untagE e =
   match e with
@@ -323,7 +337,8 @@ and untagB b =
 and untagD d =
   match d with
   | DFun (name, args, body, typ, _) -> DFun (name, List.map untagB args, untagE body, typ, ())
-;;
+
+and untagT type_group = map_tag_T (fun _ -> ()) type_group
 
 let atag (p : 'a aprogram) : tag aprogram =
   let next = ref 0 in

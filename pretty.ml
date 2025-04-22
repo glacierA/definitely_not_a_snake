@@ -206,7 +206,8 @@ let string_of_decl (d : 'a decl) : string = string_of_decl_with 1000 (fun _ -> "
 
 let string_of_program_with (depth : int) (print_a : 'a -> string) (p : 'a program) : string =
   match p with
-  | Program (decls, body, a) ->
+  | Program (_, decls, body, a) ->
+      (* TODO: STRING OF TYPEDEF *)
       let help group =
         ExtString.String.join "\nand " (List.map (string_of_decl_with depth print_a) group)
       in
@@ -554,7 +555,8 @@ let format_declgroup (fmt : Format.formatter) (print_a : 'a -> string) (d : 'a d
 
 let format_program (fmt : Format.formatter) (print_a : 'a -> string) (p : 'a program) : unit =
   match p with
-  | Program (decls, body, _) ->
+  | Program (_, decls, body, _) ->
+      (* TODO: STRING OF PROGRAM *)
       print_list fmt
         (fun fmt -> format_declgroup fmt print_a)
         decls

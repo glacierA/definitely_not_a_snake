@@ -11,9 +11,7 @@ type typ =
   | TyApp of typ * typ list (* Type applications, like `int list`, if we add them *)
   | TyUnion of string * (string * typ) list
 
-type typedef =
-  | Union of string * (string * typ) list
-  | UnionGroup of (string * (string * typ) list) list
+type 'a typedef = UnionGroup of (string * (string * typ * 'a) list * 'a) list
 
 let rec get_parametric_args (typ : typ) : string list =
   match typ with

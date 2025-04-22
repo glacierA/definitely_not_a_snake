@@ -54,14 +54,14 @@ let destructure_bind (old_binds, old_body) bind =
 let desugar (p : sourcespan program) : unit program =
   let rec helpP (p : sourcespan program) =
     match p with
-    | Program (decls, body, _) ->
+    | Program (typedefs, decls, body, _) ->
         (* This particular desugaring will convert declgroups into ELetRecs *)
         let wrap_G g body =
           match g with
           | [] -> body
           | _ :: _ -> ELetRec (helpG g, body, ())
         in
-        Program ([], List.fold_right wrap_G decls (helpE body), ())
+        Program (List.map untagT typedefs, [], List.fold_right wrap_G decls (helpE body), ())
   and helpG g = List.map helpD g
   and helpD d =
     match d with

@@ -7,8 +7,10 @@ open Utils
 let rename (p : tag program) : tag program =
   let rec rename env p =
     match p with
-    | Program (decls, body, tag) ->
-        Program (List.map (fun group -> List.map (helpD env) group) decls, helpE env body, tag)
+    | Program (typedefs, decls, body, tag) ->
+        Program
+          (typedefs, List.map (fun group -> List.map (helpD env) group) decls, helpE env body, tag)
+  (* RENAME TYPEDEFS SOON *)
   and helpD env decl =
     match decl with
     | DFun (name, args, body, typ, tag) ->
@@ -77,6 +79,17 @@ let rename (p : tag program) : tag program =
         let binds', env' = helpBS env binds in
         let body' = helpE env' body in
         ELambda (binds', body', typ, tag)
+    | EVariant (name, args, tag) ->
+        (* TODO: Rename variants MAYBE *)
+        let args = List.map (helpE env) args in
+        EVariant (name, args, tag)
+    | EMatch (expr, clauses, tag) ->
+        (* TODO: Rename variants MAYBE *)
+        let rename_clause (name, binds, expr) =
+          let binds, env' = helpBS env binds in
+          (name, binds, helpE env' expr)
+        in
+        EMatch (helpE env expr, List.map rename_clause clauses, tag)
   in
   rename [] p
 ;;
