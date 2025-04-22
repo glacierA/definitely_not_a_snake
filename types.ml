@@ -39,6 +39,7 @@ let rec same_type (typ1 : typ) (typ2 : typ) : bool =
   | TyInt, TyInt -> true
   | TyBool, TyBool -> true
   | TyVar name1, TyVar name2 -> name1 = name2
+  | TyName name1, TyName name2 -> name1 = name2
   | TyTup types1, TyTup types2 ->
       if List.length types1 = List.length types2 then
         List.for_all2 same_type types1 types2
